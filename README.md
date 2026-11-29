@@ -134,12 +134,12 @@ Conformance is not a compliment; it is a testable claim ([`spec/07-conformance.m
 python3 tools/variorum.py conform --coverage
 ```
 
-- [`spec/vectors/`](spec/vectors/) — 211 accept/reject/graph/canonicalisation vectors in thirteen groups, each citing the rule it exercises.
+- [`spec/vectors/`](spec/vectors/) — 229 accept/reject/graph/canonicalisation vectors in fourteen groups, each citing the rule it exercises.
 - [`spec/vectors/exemptions.json`](spec/vectors/exemptions.json) — the rules no record can decide, each with a stated reason.
 - **Implementation levels:** `core`, `lineage`, `recipe`, `attestation`. Levels are not a ladder — an implementation may claim `recipe` without claiming `lineage`.
-- **Extension bridges:** [`spec/90-extensions/`](spec/90-extensions/) — adjacent standards Variorum coexists with. Written: SemVer ([`semver.md`](spec/90-extensions/semver.md)), C2PA Content Credentials ([`c2pa.md`](spec/90-extensions/c2pa.md)), SWHID ([`swhid.md`](spec/90-extensions/swhid.md)), SPDX ([`spdx.md`](spec/90-extensions/spdx.md)) and W3C PROV ([`prov.md`](spec/90-extensions/prov.md)). A bridge is an opt-in claim and adds no MUST to `core`, so its vectors are required only of implementations that declare the bridge (`CON-28`).
+- **Extension bridges:** [`spec/90-extensions/`](spec/90-extensions/) — adjacent standards Variorum coexists with. Written: SemVer ([`semver.md`](spec/90-extensions/semver.md)), C2PA Content Credentials ([`c2pa.md`](spec/90-extensions/c2pa.md)), SWHID ([`swhid.md`](spec/90-extensions/swhid.md)), SPDX ([`spdx.md`](spec/90-extensions/spdx.md)), W3C PROV ([`prov.md`](spec/90-extensions/prov.md)) and CycloneDX ([`cyclonedx.md`](spec/90-extensions/cyclonedx.md)). A bridge is an opt-in claim and adds no MUST to `core`, so its vectors are required only of implementations that declare the bridge (`CON-28`).
 - **Reporting a run:** `conform --verbose` prints the suite's profile, so a report can account for every vector it skipped — by class or by bridge (`CON-29`).
-- **Consumer checks:** `check-spdx` names one place where a rule binds a reader rather than a record. It validates the record, compares its digest with the file element an `SPDX` claim names, and exits `2` — not `0` — when the claim defines no comparison.
+- **Consumer checks:** `check-spdx` and `check-cyclonedx` name the places where a rule binds a reader rather than a record. Each validates the record, compares it with the bill of materials its claim names, and exits `2` — not `0` — when the claim defines no comparison.
 
 A validator that rejects a record for violating a **SHOULD** is wrong: SHOULD violations are warnings, never errors ([ADR-0005](docs/adr/ADR-0005-should-violations-are-warnings.md)).
 

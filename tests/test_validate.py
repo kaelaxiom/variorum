@@ -973,6 +973,352 @@ class CheckSpdxTests(unittest.TestCase):
         self.assertEqual("", output.getvalue())
 
 
+class CyclonedxBridgeTests(unittest.TestCase):
+    """CYC-1..CYC-7: the bridge pins one BOM revision and binds only the records that claim it (ADR-0020)."""
+
+    FIXTURE = ROOT / "spec" / "vectors" / "fixtures" / "hello.txt"
+    DOCUMENT = ROOT / "spec" / "vectors" / "fixtures" / "hello.cdx.json"
+    SERIAL = "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d"
+
+    def claimed(self, **claim) -> dict:
+        base = {
+            "specVersion": "1.7",
+            "serialNumber": self.SERIAL,
+            "revision": 1,
+            "component": "pkg:generic/hello.txt",
+        }
+        return record_with(extensions={"variorum:cyclonedx": {**base, **claim}})
+
+    def assert_rejected(self, record: dict, expected_rule: str) -> None:
+        report = variorum.validate_record(record)
+        rules = {issue.rule for issue in report.errors}
+        self.assertFalse(report.ok, "the record should have been rejected")
+        self.assertIn(expected_rule, rules, f"expected {expected_rule}, got {sorted(rules)}: {report.errors}")
+
+    def assert_accepted(self, record: dict) -> None:
+        report = variorum.validate_record(record)
+        self.assertTrue(report.ok, f"the record should have been accepted: {report.errors}")
+
+    def test_the_fixture_document_describes_the_fixture_file(self) -> None:
+        """The equality this bridge is about, recomputed rather than stored.
+
+        ECMA-424 §6.6.1.16: a component's hashes carry an algorithm and a
+        content value; for a component of type file, §6.6.1.1's "a computer
+        file" is those bytes, so its SHA-256 can equal artifact.digest. The
+        fixture is rebuilt here from hello.txt, so neither the document nor
+        the spec's table can drift silently.
+        """
+        document = json.loads(self.DOCUMENT.read_text(encoding="utf-8"))
+        data = self.FIXTURE.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        sha1 = hashlib.sha1(data).hexdigest()
+
+        vectors = json.loads((ROOT / "spec" / "vectors" / "cyclonedx.json").read_text(encoding="utf-8"))
+        claim = vectors["base"]["extensions"]["variorum:cyclonedx"]
+        self.assertEqual(claim["specVersion"], document["specVersion"])
+        self.assertEqual(claim["serialNumber"], document["serialNumber"])
+        self.assertEqual(claim["revision"], document["version"])
+        self.assertEqual(vectors["base"]["artifact"]["digest"], "sha256:" + digest)
+
+        components = {entry.get("bom-ref"): entry for entry in document["components"]}
+        self.assertIn(claim["component"], components, "the claim must name a component the document defines")
+        component = components[claim["component"]]
+        self.assertEqual("file", component["type"], "CYC-9 needs a file component for the comparison to exist")
+        hashes = {entry["alg"]: entry["content"] for entry in component["hashes"]}
+        self.assertEqual(hashes["SHA-256"], digest, "the component's SHA-256 is the digest, not merely like it")
+        self.assertEqual(hashes["SHA-1"], sha1)
+
+    def test_claim_must_be_an_object(self) -> None:
+        for claim in (self.SERIAL, None, [], 1):
+            with self.subTest(claim=claim):
+                self.assert_rejected(record_with(extensions={"variorum:cyclonedx": claim}), "CYC-1")
+
+    def test_spec_version_is_required_and_closed(self) -> None:
+        self.assert_rejected(self.claimed(specVersion=None), "CYC-2")
+        for version in ("1.5", "1.8", "2.0", 1.7):
+            with self.subTest(specVersion=version):
+                self.assert_rejected(self.claimed(specVersion=version), "CYC-2")
+        self.assert_accepted(self.claimed(specVersion="1.6"))
+
+    def test_serial_number_must_be_a_lowercase_uuid_urn(self) -> None:
+        for value in (
+            None,
+            "",
+            "4298455f-c8de-4904-8e85-3fa0d1f5334d",                # no urn: prefix
+            "urn:uuid:4298455F-C8DE-4904-8E85-3FA0D1F5334D",      # uppercase hex
+            "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334",       # eleven digits in the tail
+            42,
+        ):
+            with self.subTest(serialNumber=value):
+                self.assert_rejected(self.claimed(serialNumber=value), "CYC-3")
+        self.assert_accepted(self.claimed())
+
+    def test_revision_is_an_integer_of_at_least_one(self) -> None:
+        for value in (None, 0, -1, "1", 1.0, True):
+            with self.subTest(revision=value):
+                self.assert_rejected(self.claimed(revision=value), "CYC-4")
+        self.assert_accepted(self.claimed(revision=2))
+
+    def test_component_must_be_a_non_empty_bom_ref(self) -> None:
+        for value in ("", 42, [], "urn:cdx:4298455f-c8de-4904-8e85-3fa0d1f5334d/1#pkg:generic/hello.txt"):
+            with self.subTest(component=value):
+                self.assert_rejected(self.claimed(component=value), "CYC-5")
+        self.assert_accepted(self.claimed(component="pkg:generic/Hello.World@1.0"))
+
+    def test_the_claim_defines_four_members(self) -> None:
+        for extra in (
+            {"hash": "sha256:" + "a" * 64},
+            {"version": 1},
+            {"document": "urn:cdx:4298455f-c8de-4904-8e85-3fa0d1f5334d/1"},
+        ):
+            with self.subTest(extra=extra):
+                self.assert_rejected(self.claimed(**extra), "CYC-6")
+
+    def test_identity_never_becomes_a_document_name(self) -> None:
+        for value in (
+            self.SERIAL,
+            "urn:cdx:4298455f-c8de-4904-8e85-3fa0d1f5334d/1#pkg:generic/hello.txt",
+            "pkg:generic/hello.txt",
+        ):
+            with self.subTest(id=value):
+                record = self.claimed()
+                record["id"] = value
+                rules = {issue.rule for issue in variorum.validate_record(record).errors}
+                self.assertIn("CYC-7", rules, f"a document name must never become the record's identity: {value}")
+                self.assertIn("ID-7", rules)
+
+    def test_the_claim_need_not_name_a_component(self) -> None:
+        record = self.claimed()
+        del record["extensions"]["variorum:cyclonedx"]["component"]
+        self.assert_accepted(record)
+
+    def test_without_the_claim_nothing_changes(self) -> None:
+        self.assert_accepted(record_with())
+        self.assert_accepted(record_with(extensions={"org.example:bom": self.SERIAL}))
+
+
+class CheckCyclonedxTests(unittest.TestCase):
+    """CYC-8 and CYC-9 as a command: the claim against the BOM revision it names.
+
+    `validate` never opens a foreign document (90.10), so the bridge's consumer
+    obligations had no implementation. `check-cyclonedx` is that
+    implementation, and these tests hold it to the same distinction
+    `check-spdx` draws: agreement, disagreement, and no comparison defined —
+    the third is not a weaker pass, it is a different answer (ADR-0020).
+    """
+
+    FIXTURE = ROOT / "spec" / "vectors" / "fixtures" / "hello.txt"
+    DOCUMENT = ROOT / "spec" / "vectors" / "fixtures" / "hello.cdx.json"
+    SERIAL = "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d"
+
+    def setUp(self) -> None:
+        self.document = json.loads(self.DOCUMENT.read_text(encoding="utf-8"))
+        digest = variorum.file_digest(self.FIXTURE)
+        self.record = record_with(
+            id=variorum.record_id_for(digest),
+            artifact={"digest": digest, "size": self.FIXTURE.stat().st_size, "mediaType": "text/plain"},
+            scheme={"name": "none"},
+            extensions={"variorum:cyclonedx": {
+                "specVersion": "1.7",
+                "serialNumber": self.SERIAL,
+                "revision": 1,
+                "component": "pkg:generic/hello.txt",
+            }},
+        )
+
+    def file_component(self) -> dict:
+        return self.document["components"][0]
+
+    def test_the_fixture_record_and_document_agree(self) -> None:
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(0, comparison.status, comparison.failures)
+        self.assertEqual([], comparison.failures)
+        self.assertTrue(any("OK —" in line for line in comparison.lines))
+        self.assertTrue(any(variorum.file_digest(self.FIXTURE) in line for line in comparison.lines))
+        self.assertTrue(any("not a recomputation" in line for line in comparison.lines))
+
+    def test_a_different_digest_is_a_disagreement(self) -> None:
+        other = "sha256:" + "b" * 64
+        record = copy.deepcopy(self.record)
+        record["artifact"]["digest"] = other
+        record["id"] = variorum.record_id_for(other)
+        comparison = variorum.compare_cyclonedx(record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-9]"), comparison.failures)
+
+    def test_a_different_format_is_a_disagreement(self) -> None:
+        self.document["bomFormat"] = "SPDX"
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-8]"), comparison.failures)
+
+    def test_a_document_without_a_format_defines_no_comparison(self) -> None:
+        del self.document["bomFormat"]
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-8]"), comparison.failures)
+
+    def test_an_edition_mismatch_is_a_disagreement(self) -> None:
+        self.document["specVersion"] = "1.6"
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-2]"), comparison.failures)
+
+    def test_a_document_without_an_edition_defines_no_comparison(self) -> None:
+        del self.document["specVersion"]
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-2]"), comparison.failures)
+
+    def test_a_different_serial_number_is_a_disagreement(self) -> None:
+        self.document["serialNumber"] = "urn:uuid:3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-3]"), comparison.failures)
+
+    def test_a_document_without_a_serial_number_defines_no_comparison(self) -> None:
+        del self.document["serialNumber"]
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-3]"), comparison.failures)
+
+    def test_a_different_revision_is_a_disagreement(self) -> None:
+        self.document["version"] = 2
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-4]"), comparison.failures)
+
+    def test_a_document_without_a_version_defaults_to_revision_one(self) -> None:
+        """§6.4: the member's default is 1, and the claim states that default."""
+        del self.document["version"]
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(0, comparison.status, comparison.failures)
+
+    def test_a_component_the_document_lacks_is_a_disagreement(self) -> None:
+        self.record["extensions"]["variorum:cyclonedx"]["component"] = "pkg:generic/absent"
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-5]"), comparison.failures)
+
+    def test_two_components_sharing_one_bom_ref_is_a_disagreement(self) -> None:
+        self.document["components"].append(copy.deepcopy(self.file_component()))
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-5]"), comparison.failures)
+
+    def test_a_nested_component_resolves(self) -> None:
+        """§6.6.1.28: components nest as assemblies; a resolver reads the nested array too."""
+        nested = self.document["components"].pop()
+        self.document["components"] = [{
+            "type": "application",
+            "bom-ref": "pkg:generic/assembly",
+            "name": "assembly",
+            "components": [nested],
+        }]
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(0, comparison.status, comparison.failures)
+
+    def test_a_claim_without_a_component_defines_no_comparison(self) -> None:
+        del self.record["extensions"]["variorum:cyclonedx"]["component"]
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-10]"), comparison.failures)
+
+    def test_a_component_that_is_not_a_file_defines_no_comparison(self) -> None:
+        self.file_component()["type"] = "application"
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-9]"), comparison.failures)
+        self.assertIn("SHA-256", comparison.failures[0])
+
+    def test_a_file_without_a_sha256_defines_no_comparison(self) -> None:
+        component = self.file_component()
+        component["hashes"] = [entry for entry in component["hashes"] if entry["alg"] != "SHA-256"]
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-9]"), comparison.failures)
+
+    def test_two_sha256_hashes_define_no_comparison(self) -> None:
+        component = self.file_component()
+        component["hashes"].append({"alg": "SHA-256", "content": "b" * 64})
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-9]"), comparison.failures)
+
+    def test_a_value_that_is_not_a_sha256_defines_no_comparison(self) -> None:
+        for value in ("a370e4f1", "z" * 64, "sha256:" + "a" * 64):
+            with self.subTest(value=value):
+                component = self.file_component()
+                component["hashes"] = [
+                    entry for entry in component["hashes"] if entry["alg"] != "SHA-256"
+                ] + [{"alg": "SHA-256", "content": value}]
+                comparison = variorum.compare_cyclonedx(self.record, self.document)
+                self.assertEqual(2, comparison.status, value)
+                self.assertTrue(comparison.failures[0].startswith("[CYC-9]"), comparison.failures)
+
+    def test_an_uppercase_sha256_still_compares(self) -> None:
+        """§6.6.1.16.3 admits either case and the bytes are the same: the command judges values, not documents."""
+        for entry in self.file_component()["hashes"]:
+            if entry["alg"] == "SHA-256":
+                entry["content"] = entry["content"].upper()
+        comparison = variorum.compare_cyclonedx(self.record, self.document)
+        self.assertEqual(0, comparison.status, comparison.failures)
+
+    def test_the_artifact_is_recomputed_when_given(self) -> None:
+        comparison = variorum.compare_cyclonedx(self.record, self.document, self.FIXTURE)
+        self.assertEqual(0, comparison.status, comparison.failures)
+        self.assertTrue(any("recomputed from" in line for line in comparison.lines))
+        self.assertTrue(any("the record, the document and the artifact agree" in line for line in comparison.lines))
+
+        with tempfile.TemporaryDirectory() as directory:
+            other = Path(directory) / "other.txt"
+            other.write_bytes(self.FIXTURE.read_bytes() + b"\n")
+            comparison = variorum.compare_cyclonedx(self.record, self.document, other)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[ID-3]"), comparison.failures)
+
+    def test_a_record_without_the_claim_has_nothing_to_check(self) -> None:
+        comparison = variorum.compare_cyclonedx(record_with(), self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[CYC-1]"), comparison.failures)
+
+    def test_the_command_prints_the_comparison_and_returns_its_status(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            record_path = directory / "hello.variorum.json"
+            record_path.write_text(json.dumps(self.record), encoding="utf-8")
+            arguments = argparse.Namespace(record=str(record_path), document=str(self.DOCUMENT), artifact=str(self.FIXTURE))
+
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = variorum.command_check_cyclonedx(arguments)
+            self.assertEqual(0, status, errors.getvalue())
+            self.assertIn("OK —", output.getvalue())
+            self.assertEqual("", errors.getvalue())
+
+            record_path.write_text(json.dumps(record_with()), encoding="utf-8")
+            arguments = argparse.Namespace(record=str(record_path), document=str(self.DOCUMENT), artifact=None)
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = variorum.command_check_cyclonedx(arguments)
+            self.assertEqual(2, status)
+            self.assertIn("[CYC-1]", errors.getvalue())
+
+    def test_the_command_refuses_a_record_that_does_not_validate(self) -> None:
+        broken = copy.deepcopy(self.record)
+        del broken["scheme"]
+        with tempfile.TemporaryDirectory() as directory:
+            record_path = Path(directory) / "broken.variorum.json"
+            record_path.write_text(json.dumps(broken), encoding="utf-8")
+            arguments = argparse.Namespace(record=str(record_path), document=str(self.DOCUMENT), artifact=None)
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = variorum.command_check_cyclonedx(arguments)
+        self.assertEqual(1, status)
+        self.assertIn("[SCH-1]", errors.getvalue())
+        self.assertEqual("", output.getvalue())
+
+
 class ProvBridgeTests(unittest.TestCase):
     """PROV-1..PROV-3: the bridge fixes a projection and binds only the records that claim it (ADR-0014)."""
 

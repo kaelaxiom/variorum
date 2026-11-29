@@ -86,6 +86,7 @@ class SchemaVocabularyTests(unittest.TestCase):
             variorum.SWHID_BRIDGE,
             variorum.SPDX_BRIDGE,
             variorum.PROV_BRIDGE,
+            variorum.CYCLONEDX_BRIDGE,
         }
         self.assertEqual(typed, defined, "the schema types a different set of bridge claims than the tool defines")
 

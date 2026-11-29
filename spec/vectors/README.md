@@ -25,6 +25,7 @@ python3 tools/variorum.py conform --coverage
 | `swhid.json` | the SWHID bridge, opt-in per record | SWH-1…SWH-6 |
 | `spdx.json` | the SPDX bridge, opt-in per record | SPDX-1…SPDX-6 |
 | `prov.json` | the PROV bridge, opt-in per record | PROV-1…PROV-3 |
+| `cyclonedx.json` | the CycloneDX bridge, opt-in per record | CYC-1…CYC-7 |
 | `exemptions.json` | rules no record can decide, with reasons | — |
 | `fixtures/` | real bytes for the digest rules | — |
 

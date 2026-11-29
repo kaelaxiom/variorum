@@ -24,6 +24,7 @@
 - [x] `spec/90-extensions/swhid.md` — mapping to SWHID for source code
 - [x] `spec/90-extensions/spdx.md` — SBOM/ML-BOM cross-reference
 - [x] `spec/90-extensions/prov.md` — W3C PROV projection bridge, written after Phase 2 closed as the last unwritten bridge (ADR-0014)
+- [x] `spec/90-extensions/cyclonedx.md` — CycloneDX 1.7/1.6 bridge, pinning a BOM revision as a serial number plus a counter and refusing the component hash copy (ADR-0020)
 
 ## Phase 3 — Adoption (current)
 

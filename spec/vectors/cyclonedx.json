@@ -1,0 +1,372 @@
+{
+  "suite": "variorum-vectors/1",
+  "group": "cyclonedx",
+  "description": "Rules from spec/90-extensions/cyclonedx.md: the opt-in bridge that cites one revision of the CycloneDX bill of materials describing an artifact's contents (CYC-1..CYC-7). Every vector names the bridge it exercises (CON-28), so an implementation that does not claim it skips them. CYC-8, CYC-9 and CYC-10 are consumer obligations and are exempted in exemptions.json. The base claim points at fixtures/hello.cdx.json, a real CycloneDX 1.7 document whose file component's SHA-256 and SHA-1 tests/test_validate.py recomputes from fixtures/hello.txt.",
+  "base": {
+    "variorum": "0.1",
+    "id": "urn:variorum:sha256:a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f",
+    "artifact": {
+      "digest": "sha256:a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f",
+      "size": 111,
+      "mediaType": "text/plain",
+      "name": "hello.txt"
+    },
+    "scheme": {
+      "name": "none"
+    },
+    "created": "2026-11-29T12:00:00-06:00",
+    "extensions": {
+      "variorum:cyclonedx": {
+        "specVersion": "1.7",
+        "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+        "revision": 1,
+        "component": "pkg:generic/hello.txt"
+      }
+    }
+  },
+  "vectors": [
+    {
+      "name": "cyclonedx/claim-must-be-an-object",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "A bare serial number leaves no room for the edition or the revision, and cannot be told apart from a string another extension might define.",
+      "rules": ["CYC-1"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d"
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-1"]
+      }
+    },
+    {
+      "name": "cyclonedx/claim-must-not-be-null",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "JSON null is not an object and not an absent member: a record that writes the key with no claim is rejected, exactly as the schema types it.",
+      "rules": ["CYC-1"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": null
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-1"]
+      }
+    },
+    {
+      "name": "cyclonedx/edition-is-required",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "A claim that does not say which edition it was verified against is a sentence about no particular document model.",
+      "rules": ["CYC-2"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 1,
+            "component": "pkg:generic/hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-2"]
+      }
+    },
+    {
+      "name": "cyclonedx/edition-must-be-a-covered-one",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "1.5 was never compared against this bridge's rules, and 1.8 does not exist yet: a closed list says what was checked, not what looks similar.",
+      "rules": ["CYC-2"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.5",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 1,
+            "component": "pkg:generic/hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-2"]
+      }
+    },
+    {
+      "name": "cyclonedx/serial-number-is-required",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "ECMA-424 §6.3 makes serialNumber optional in the document; a pointer that cannot name the document it was written against points at some bill of materials, not one.",
+      "rules": ["CYC-3"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "revision": 1,
+            "component": "pkg:generic/hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-3"]
+      }
+    },
+    {
+      "name": "cyclonedx/serial-number-must-be-lowercase",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "§6.3 states lowercase hexadecimal; an uppercase UUID names the same BOM, and a claim is written to the clause's pattern rather than to a lenient reading of it.",
+      "rules": ["CYC-3"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "serialNumber": "urn:uuid:4298455F-C8DE-4904-8E85-3FA0D1F5334D",
+            "revision": 1,
+            "component": "pkg:generic/hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-3"]
+      }
+    },
+    {
+      "name": "cyclonedx/revision-is-required",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "serialNumber names a lineage of revisions (§5.3); without the counter the claim cannot say which document of that lineage it means.",
+      "rules": ["CYC-4"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "component": "pkg:generic/hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-4"]
+      }
+    },
+    {
+      "name": "cyclonedx/revision-must-be-an-integer-of-at-least-one",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "§6.4 counts revisions from 1; zero, a string and a boolean are not the counter the document carries.",
+      "rules": ["CYC-4"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 0,
+            "component": "pkg:generic/hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-4"]
+      }
+    },
+    {
+      "name": "cyclonedx/component-must-be-a-non-empty-bom-ref",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "A present member with an empty value names no component and cannot be told apart from a malformed one.",
+      "rules": ["CYC-5"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 1,
+            "component": ""
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-5"]
+      }
+    },
+    {
+      "name": "cyclonedx/component-must-not-be-a-bom-link",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "A BOM-Link names a BOM or an element inside one (§5.3, §6.6.1.3); the claim already names one document and has no member for a second.",
+      "rules": ["CYC-5"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 1,
+            "component": "urn:cdx:4298455f-c8de-4904-8e85-3fa0d1f5334d/1#pkg:generic/hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-5"]
+      }
+    },
+    {
+      "name": "cyclonedx/claim-defines-four-members",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "A hash copied into the claim is the copy ADR-0020 refuses: numerically right about bytes the record never names, in a member no rule here reads.",
+      "rules": ["CYC-6"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 1,
+            "component": "pkg:generic/hello.txt",
+            "hash": "sha256:a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f"
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-6"]
+      }
+    },
+    {
+      "name": "cyclonedx/id-must-not-be-the-serial-number",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "A serial number is a URN that looks like an identifier, but it names a BOM — an inventory — and the same artifact may appear in a thousand of them.",
+      "rules": ["CYC-7"],
+      "patch": {
+        "id": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d"
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-7"]
+      }
+    },
+    {
+      "name": "cyclonedx/id-must-not-be-a-bom-link",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "A BOM-Link identifies a component inside one revision of one BOM, so it changes when the BOM is reissued and no reader can derive it from the artifact's bytes.",
+      "rules": ["CYC-7"],
+      "patch": {
+        "id": "urn:cdx:4298455f-c8de-4904-8e85-3fa0d1f5334d/1#pkg:generic/hello.txt"
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-7"]
+      }
+    },
+    {
+      "name": "cyclonedx/id-must-not-be-a-bom-ref",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "A bom-ref is unique only within its document, the smallest scope of the three temptations; identity in this format is the claim a reader verifies against the artifact in hand.",
+      "rules": ["CYC-7"],
+      "patch": {
+        "id": "pkg:generic/hello.txt"
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-7"]
+      }
+    },
+    {
+      "name": "cyclonedx/claim-without-a-component-is-accepted",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "CYC-5 makes the component optional: without it the claim says the artifact is within the document's scope and names no hash to compare (CYC-10).",
+      "rules": ["CYC-5"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 1
+          }
+        }
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "cyclonedx/edition-1-6-is-accepted",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "ECMA-424 1st edition standardises CycloneDX 1.6 and its schema agrees with 1.7 on every member this bridge reads, so both editions are claimable.",
+      "rules": ["CYC-2"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.6",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 1,
+            "component": "pkg:generic/hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "cyclonedx/revision-two-is-accepted",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "The revision is the document's counter, not a constant: any integer of at least 1 is a claim about a revision that may exist.",
+      "rules": ["CYC-4"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 2,
+            "component": "pkg:generic/hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "cyclonedx/a-record-without-the-claim-says-nothing",
+      "class": "core",
+      "description": "An artifact that happens to be listed in a BOM, recorded without the claim, says nothing about that BOM: silence is not a denial.",
+      "rules": [],
+      "record": {
+        "variorum": "0.1",
+        "id": "urn:variorum:sha256:a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f",
+        "artifact": {
+          "digest": "sha256:a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f",
+          "size": 111,
+          "mediaType": "text/plain",
+          "name": "hello.txt"
+        },
+        "scheme": {
+          "name": "none"
+        },
+        "created": "2026-11-29T12:00:00-06:00"
+      },
+      "expect": {
+        "valid": true
+      }
+    }
+  ]
+}

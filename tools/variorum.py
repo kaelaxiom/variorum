@@ -11,6 +11,7 @@ Commands
     variorum stamp <artifact> [options]
     variorum validate <record.json> [--artifact <artifact>]
     variorum check-spdx <record.json> <document.json> [--artifact <artifact>]
+    variorum check-cyclonedx <record.json> <document.json> [--artifact <artifact>]
     variorum conform [--vectors <dir>] [--coverage] [--verbose]
     variorum show <record.json>
     variorum graph <record.json>... [--mermaid]
@@ -36,7 +37,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.12.0"
+TOOL_VERSION = "0.13.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -159,6 +160,29 @@ PROV_MEMBERS = {"version"}
 # and PROV-XML and PROV-AQ as Notes. A date is the only stable identifier the
 # family offers, so the claim names one.
 PROV_VERSIONS = ("2013",)
+
+CYCLONEDX_BRIDGE = "variorum:cyclonedx"
+CYCLONEDX_MEMBERS = {"specVersion", "serialNumber", "revision", "component"}
+# ECMA-424 2nd edition (December 2025) standardises CycloneDX 1.7; the 1st
+# edition (June 2024) standardises 1.6. The two published JSON schemas agree on
+# the shape of every member this bridge reads — 1.7 only adds values — so both
+# are named and 1.5 is not: no one verified the older schema, and a closed list
+# says what was checked rather than what looks similar.
+CYCLONEDX_VERSIONS = ("1.6", "1.7")
+# §6.3 states the pattern: urn:uuid: and an RFC 4122 UUID, lowercase hex only.
+# Unlike C2PA's URN there is no ecosystem emitting the other case that the
+# published pattern would reject.
+CYCLONEDX_SERIAL_PATTERN = re.compile(
+    r"^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
+# §5.3 and §6.6.1.3: a BOM-Link references a BOM or an element inside one. The
+# claim already names one document and has no member for a second, so a
+# BOM-Link is refused the way SPDX-4 refuses a DocumentRef element.
+CYCLONEDX_BOMLINK_PREFIX = "urn:cdx:"
+# §6.6.1.16.3: the content pattern is shared by every algorithm, so a SHA-256
+# entry of 40 hex digits is schema-valid and is not a SHA-256 value; the length
+# has to be checked by hand. Both cases are conformant and name the same bytes.
+CYCLONEDX_SHA256_VALUE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 # STA-10: legal lifecycle transitions.
@@ -1096,6 +1120,320 @@ def validate_prov_bridge(record: dict[str, Any], report: Report) -> None:
         )
 
 
+def validate_cyclonedx_bridge(record: dict[str, Any], report: Report) -> None:
+    """CYC-1..CYC-7 (spec/90-extensions/cyclonedx.md).
+
+    The claim is a pointer at one revision of a bill of materials. CycloneDX's
+    BOM identity is a pair (ECMA-424 §5.3: serialNumber and version together
+    form the identity), which is why this claim carries 'revision' where the
+    SPDX claim carries only a namespace. It carries no hash: a component's
+    SHA-256 can equal the digest, and the equality is a reader's comparison,
+    never a copy (CYC-9, ADR-0013, ADR-0020). Only records carrying
+    ``extensions["variorum:cyclonedx"]`` are held to these rules.
+    """
+    extensions = record.get("extensions")
+    if not isinstance(extensions, dict):
+        return
+    if CYCLONEDX_BRIDGE not in extensions:
+        return
+    claim = extensions[CYCLONEDX_BRIDGE]
+    if not isinstance(claim, dict):
+        report.add("CYC-1", "'variorum:cyclonedx' must be an object")
+        return
+
+    unknown = sorted(set(claim) - CYCLONEDX_MEMBERS)
+    if unknown:
+        report.add(
+            "CYC-6",
+            f"the CycloneDX claim defines 'specVersion', 'serialNumber', 'revision' and 'component' only; found {unknown}",
+        )
+
+    spec_version = claim.get("specVersion")
+    if spec_version not in CYCLONEDX_VERSIONS:
+        report.add(
+            "CYC-2",
+            "'specVersion' must be '1.6' or '1.7', the editions this bridge was written and verified against: "
+            "an edition that reshapes a member it reads needs a bridge revision",
+        )
+
+    serial_number = claim.get("serialNumber")
+    if not isinstance(serial_number, str) or not CYCLONEDX_SERIAL_PATTERN.fullmatch(serial_number):
+        report.add(
+            "CYC-3",
+            "'serialNumber' must be the BOM's serial number: 'urn:uuid:' followed by an RFC 4122 UUID in "
+            "lowercase hexadecimal, the pattern ECMA-424 §6.3 states",
+        )
+        serial_number = None
+
+    revision = claim.get("revision")
+    if isinstance(revision, bool) or not isinstance(revision, int) or revision < 1:
+        report.add(
+            "CYC-4",
+            "'revision' must be the BOM's integer 'version' of at least 1: serialNumber and version together "
+            "form the identity of a BOM (ECMA-424 §5.3), and a document without one has revision 1",
+        )
+
+    component = claim.get("component")
+    if component is not None:
+        if not isinstance(component, str) or not component:
+            report.add("CYC-5", "'component' must be a non-empty bom-ref string")
+        elif component.startswith(CYCLONEDX_BOMLINK_PREFIX):
+            report.add(
+                "CYC-5",
+                f"{component!r} is a BOM-Link: it names a BOM or an element inside one (ECMA-424 §5.3), "
+                "not a component of the document the claim already names",
+            )
+
+    record_id = record.get("id")
+    if isinstance(record_id, str):
+        names_the_document = isinstance(serial_number, str) and record_id == serial_number
+        names_another_bom = record_id.startswith(CYCLONEDX_BOMLINK_PREFIX)
+        names_the_component = isinstance(component, str) and bool(component) and record_id == component
+        if names_the_document or names_another_bom or names_the_component:
+            report.add(
+                "CYC-7",
+                "'id' must stay the urn:variorum: identifier derived from artifact.digest; a serial number "
+                "names a BOM, a BOM-Link names a place in one, and a bom-ref is unique only within one document — "
+                "no reader can recompute any of them from the artifact's bytes",
+            )
+
+
+@dataclass
+class CyclonedxComparison:
+    """The outcome of comparing a record's CycloneDX claim with the BOM it names.
+
+    ``status`` is the exit status the command returns: ``0`` when every
+    comparison the claim defines agreed, ``1`` when one disagreed, and ``2``
+    when the claim defines no comparison at all (CYC-8..CYC-10). ``lines`` is
+    what was read, in print order, and ``failures`` holds the sentences that
+    explain a non-zero status, each prefixed with the rule being executed.
+    """
+
+    status: int
+    lines: list[str] = field(default_factory=list)
+    failures: list[str] = field(default_factory=list)
+
+
+def cyclonedx_components(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every component a CycloneDX document defines, in document order.
+
+    Components nest as assemblies (ECMA-424 §6.6.1.28), and the BOM's subject
+    is ``metadata.component`` (§6.5.11), which may carry a bom-ref of its own.
+    A resolver that reads only the top-level ``components`` array misses the
+    subject and every subcomponent of an assembly, so all three are walked.
+    """
+    roots: list[dict[str, Any]] = []
+    metadata = document.get("metadata")
+    if isinstance(metadata, dict) and isinstance(metadata.get("component"), dict):
+        roots.append(metadata["component"])
+    components = document.get("components")
+    if isinstance(components, list):
+        roots.extend(entry for entry in components if isinstance(entry, dict))
+
+    found: list[dict[str, Any]] = []
+    pending = list(roots)
+    while pending:
+        component = pending.pop(0)
+        found.append(component)
+        nested = component.get("components")
+        if isinstance(nested, list):
+            pending.extend(entry for entry in nested if isinstance(entry, dict))
+    return found
+
+
+def cyclonedx_component(document: dict[str, Any], reference: str) -> list[dict[str, Any]]:
+    """Every component whose ``bom-ref`` is *reference*; more than one is a defect.
+
+    ECMA-424 §6.6.1.3 requires every bom-ref to be unique within the BOM. The
+    caller decides what a duplicate means; returning all matches keeps the
+    resolver from picking whichever component came first.
+    """
+    return [
+        component
+        for component in cyclonedx_components(document)
+        if component.get("bom-ref") == reference
+    ]
+
+
+def cyclonedx_hashes(component: dict[str, Any]) -> list[dict[str, Any]]:
+    """The hash objects a component carries, ignoring malformed entries."""
+    hashes = component.get("hashes")
+    if not isinstance(hashes, list):
+        return []
+    return [entry for entry in hashes if isinstance(entry, dict)]
+
+
+def compare_cyclonedx(
+    record: dict[str, Any],
+    document: dict[str, Any],
+    artifact: Path | None = None,
+) -> CyclonedxComparison:
+    """Perform the consumer's comparisons of CYC-8 and CYC-9 against the named BOM.
+
+    ``validate`` never opens a foreign document (90.10): a record's conformance
+    must not depend on which file a reader happens to hold. This function is
+    the other half — what CYC-8 and CYC-9 ask a consumer holding the artifact,
+    the document and the claim to do. It reads the four identity facts, the
+    component the claim names and that component's hashes. It does not decide
+    whether the document is conformant CycloneDX, and it refuses to compare a
+    hash the claim gives it no standing to compare (CYC-10).
+    """
+    extensions = record.get("extensions")
+    claim = extensions.get(CYCLONEDX_BRIDGE) if isinstance(extensions, dict) else None
+    if not isinstance(claim, dict):
+        return CyclonedxComparison(2, ["claim     (none)"], [
+            "[CYC-1] the record carries no 'variorum:cyclonedx' claim: there is no document to check",
+        ])
+
+    component_ref = claim.get("component")
+    claim_line = (
+        f"claim     CycloneDX {claim.get('specVersion')}  {claim.get('serialNumber')}"
+        f"  revision {claim.get('revision')}"
+    )
+    if isinstance(component_ref, str):
+        claim_line += f"  component {component_ref}"
+    lines = [claim_line]
+
+    declared_format = document.get("bomFormat")
+    declared_version = document.get("specVersion")
+    serial_number = document.get("serialNumber")
+    revision = document.get("version", 1)
+    revision_label = (
+        str(revision) if isinstance(revision, int) and not isinstance(revision, bool) else "?"
+    )
+    lines.append(
+        "document  "
+        + (declared_format if isinstance(declared_format, str) else "(no bomFormat)")
+        + "  "
+        + (declared_version if isinstance(declared_version, str) else "(no specVersion)")
+        + "  "
+        + (serial_number if isinstance(serial_number, str) else "(no serialNumber)")
+        + "  revision "
+        + revision_label
+    )
+
+    if not isinstance(declared_format, str):
+        return CyclonedxComparison(2, lines, [
+            "[CYC-8] the document states no 'bomFormat', so it cannot be read as a CycloneDX BOM",
+        ])
+    if declared_format != "CycloneDX":
+        return CyclonedxComparison(1, lines, [
+            f"[CYC-8] the document declares bomFormat {declared_format!r}; the claim names a CycloneDX BOM",
+        ])
+
+    if not isinstance(declared_version, str) or not declared_version:
+        return CyclonedxComparison(2, lines, [
+            "[CYC-2] the document states no 'specVersion', so the edition the claim names cannot be confirmed",
+        ])
+    if declared_version != claim.get("specVersion"):
+        return CyclonedxComparison(1, lines, [
+            f"[CYC-2] the claim is written against {claim.get('specVersion')}; this document declares {declared_version}",
+        ])
+
+    if not isinstance(serial_number, str) or not serial_number:
+        return CyclonedxComparison(2, lines, [
+            "[CYC-3] the document states no 'serialNumber', so it cannot be read as the document the claim names",
+        ])
+    if serial_number != claim.get("serialNumber"):
+        return CyclonedxComparison(1, lines, [
+            f"[CYC-3] the claim names {claim.get('serialNumber')}; this document's serialNumber is {serial_number}",
+        ])
+
+    if not isinstance(revision, int) or isinstance(revision, bool) or revision < 1:
+        return CyclonedxComparison(2, lines, [
+            "[CYC-4] the document's 'version' is not an integer of at least 1, so the revision cannot be compared",
+        ])
+    if revision != claim.get("revision"):
+        return CyclonedxComparison(1, lines, [
+            f"[CYC-4] the claim pins revision {claim.get('revision')}; this document is revision {revision}",
+        ])
+
+    if not isinstance(component_ref, str):
+        return CyclonedxComparison(2, lines, [
+            "[CYC-10] the claim names no component: it says only that the artifact is within the document's scope, "
+            "and no hash can be compared",
+        ])
+
+    matches = cyclonedx_component(document, component_ref)
+    if not matches:
+        return CyclonedxComparison(1, lines, [
+            f"[CYC-5] this document defines no component with bom-ref {component_ref!r}: the claim names a component "
+            "the document does not contain",
+        ])
+    if len(matches) > 1:
+        return CyclonedxComparison(1, lines, [
+            f"[CYC-5] {len(matches)} components carry the bom-ref {component_ref!r}: the claim does not identify one "
+            "component, and §6.6.1.3 requires every bom-ref to be unique within the BOM",
+        ])
+    target = matches[0]
+    kind = target.get("type")
+    name = target.get("name")
+    lines.append(
+        f"component {component_ref}  {kind if isinstance(kind, str) else '(no type)'}  "
+        f"{name if isinstance(name, str) else '(unnamed)'}"
+    )
+
+    entries = cyclonedx_hashes(target)
+    algorithms = ", ".join(
+        sorted({entry.get("alg") for entry in entries if isinstance(entry.get("alg"), str)})
+    ) or "none"
+    kind_label = kind if isinstance(kind, str) else "(no type)"
+    if kind != "file":
+        return CyclonedxComparison(2, lines, [
+            f"[CYC-9] the component is of type {kind_label!r}, not 'file': the standard does not define which bytes "
+            f"such a component's hash covers (algorithms present: {algorithms}), so no comparison is defined",
+        ])
+
+    sha256 = [entry for entry in entries if entry.get("alg") == "SHA-256"]
+    if not sha256:
+        return CyclonedxComparison(2, lines, [
+            f"[CYC-9] {component_ref} carries no SHA-256 hash (algorithms present: {algorithms}); CYC-10 forbids "
+            "reading another algorithm's value as the digest, so there is nothing to compare",
+        ])
+    if len(sha256) > 1:
+        return CyclonedxComparison(2, lines, [
+            f"[CYC-9] {component_ref} carries {len(sha256)} SHA-256 hashes: the document states more than one value "
+            "for one component, so no single comparison exists",
+        ])
+    value = sha256[0].get("content")
+    if not isinstance(value, str) or not CYCLONEDX_SHA256_VALUE.fullmatch(value):
+        return CyclonedxComparison(2, lines, [
+            f"[CYC-9] {component_ref}'s SHA-256 value {value!r} is not 64 hexadecimal digits: the shared content "
+            "pattern admits this length, but it is not a SHA-256 value",
+        ])
+
+    artifact_member = record.get("artifact")
+    digest = artifact_member.get("digest") if isinstance(artifact_member, dict) else None
+    if not isinstance(digest, str) or not DIGEST_PATTERN.fullmatch(digest):
+        return CyclonedxComparison(2, lines, [
+            "[ID-2] the record states no valid 'artifact.digest': there is nothing to compare",
+        ])
+
+    lines.append(f"digest    {digest}")
+    lines.append(f"sha256    {value}")
+    if digest.removeprefix("sha256:") != value.lower():
+        return CyclonedxComparison(1, lines, [
+            f"[CYC-9] the record identifies the artifact as {digest}; the document's file component says "
+            f"sha256:{value.lower()} — the two statements are about different bytes",
+        ])
+
+    if artifact is not None:
+        recomputed = file_digest(artifact)
+        lines.append(f"artifact  {recomputed}  recomputed from {artifact}")
+        if recomputed != digest:
+            return CyclonedxComparison(1, lines, [
+                f"[ID-3] the artifact at {artifact} is {recomputed}, not the {digest} the record states",
+            ])
+        lines.append("OK — the record, the document and the artifact agree about the same bytes (CYC-8, CYC-9)")
+        return CyclonedxComparison(0, lines)
+
+    lines.append("artifact  (not given: two statements were compared, not a recomputation from the bytes)")
+    lines.append(
+        "OK — the record's digest is the file component's SHA-256 (CYC-9); pass --artifact to recompute it from the bytes"
+    )
+    return CyclonedxComparison(0, lines)
+
+
 def validate_record(record: Any, artifact: Path | None = None) -> Report:
     """Run every applicable rule and collect the findings."""
     report = Report()
@@ -1117,6 +1455,7 @@ def validate_record(record: Any, artifact: Path | None = None) -> Report:
     validate_swhid_bridge(record, report)
     validate_spdx_bridge(record, report)
     validate_prov_bridge(record, report)
+    validate_cyclonedx_bridge(record, report)
     return report
 
 
@@ -1200,7 +1539,7 @@ def build_graph(records: Iterable[dict[str, Any]]) -> tuple[list[tuple[str, str,
 # Conformance suite (spec/07-conformance.md)
 # --------------------------------------------------------------------------- #
 
-RULE_FAMILIES = ("CORE", "ID", "SCH", "LIN", "REC", "STA", "ATT", "SEM", "C2P", "SWH", "SPDX", "PROV")
+RULE_FAMILIES = ("CORE", "ID", "SCH", "LIN", "REC", "STA", "ATT", "SEM", "C2P", "SWH", "SPDX", "PROV", "CYC")
 RULE_PATTERN = re.compile(r"\b(" + "|".join(RULE_FAMILIES) + r")-[0-9]+\b")
 
 
@@ -1685,6 +2024,39 @@ def command_check_spdx(arguments: argparse.Namespace) -> int:
     return comparison.status
 
 
+def command_check_cyclonedx(arguments: argparse.Namespace) -> int:
+    """CYC-8 and CYC-9 as a command: the claim against the BOM revision it names.
+
+    The record is validated first, for the reason `check-spdx` validates it:
+    the comparison is between two statements, and a statement that is not well
+    formed cannot be one side of an agreement. Nothing here decides whether
+    the document is conformant CycloneDX — that stays its own tools' question
+    (90.10); this command reads the four identity facts and the one component
+    the claim names.
+    """
+    record = load_record(Path(arguments.record))
+    artifact = Path(arguments.artifact) if arguments.artifact else None
+    if artifact is not None and not artifact.is_file():
+        raise SystemExit(f"{artifact}: not a file")
+
+    validation = validate_record(record, artifact)
+    for issue in validation.warnings:
+        print(f"warning {issue}", file=sys.stderr)
+    if not validation.ok:
+        for issue in validation.errors:
+            print(issue, file=sys.stderr)
+        return 1
+
+    comparison = compare_cyclonedx(record, load_json_object(Path(arguments.document)), artifact)
+    for line in comparison.lines:
+        print(line)
+    if comparison.failures:
+        sys.stdout.flush()  # keep the facts ahead of the failures when output is piped
+    for failure in comparison.failures:
+        print(failure, file=sys.stderr)
+    return comparison.status
+
+
 def render_tool_chain(tool: object) -> str:
     """One tool or an array of them, as `show` prints it.
 
@@ -1790,6 +2162,15 @@ def build_parser() -> argparse.ArgumentParser:
     check_spdx_parser.add_argument("document", help="the SPDX 2.3 JSON document the claim names")
     check_spdx_parser.add_argument("--artifact", help="also recompute the artifact's SHA-256 and compare it with both")
     check_spdx_parser.set_defaults(handler=command_check_spdx)
+
+    check_cyclonedx_parser = subparsers.add_parser(
+        "check-cyclonedx",
+        help="compare a record's CycloneDX claim with the BOM it names (CYC-8, CYC-9)",
+    )
+    check_cyclonedx_parser.add_argument("record")
+    check_cyclonedx_parser.add_argument("document", help="the CycloneDX JSON BOM the claim names")
+    check_cyclonedx_parser.add_argument("--artifact", help="also recompute the artifact's SHA-256 and compare it with both")
+    check_cyclonedx_parser.set_defaults(handler=command_check_cyclonedx)
 
     conform_parser = subparsers.add_parser("conform", help="run the conformance vector suite")
     conform_parser.add_argument("--vectors", help="directory holding the vector files (default: spec/vectors)")

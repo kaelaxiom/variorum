@@ -1,6 +1,44 @@
 # HANDOFF
 
-## Last session — 2026-11-28 (evening: `SPDX-7` performed instead of stated)
+## Last session — 2026-11-29 (second run: the bridge committed, and the edition list measured)
+
+**Did:** committed and pushed the CycloneDX bridge the previous run left green but uncommitted, after re-verifying it, and replaced §90.7's enumeration of the 1.6/1.7 differences with the inventory a mechanical walk of both schemas produced.
+
+- **Verified before touching anything:** 205 tests, 229/229 vectors, the seven examples, `check-cyclonedx` → `0`, and the fixture against the published 1.7 schema (0 errors, in a throwaway venv). Nothing in the tree needed repair; the previous run's numbers held.
+- **The list was incomplete for the second time.** §90.7 had already been widened once; that correction had added the members under discussion rather than the contents of the documents. Walking every `definitions` entry, every nested `properties` and every `enum` in both published schemas measured 91 definitions in 1.6 and 108 in 1.7, none removed, no property removed or retyped; 17 new definitions (a patent structure, the IKEv2 transform model, `citation`, `tlpClassification`, a shared `licensing` block, `relatedCryptographicAsset(s)`); 25 new properties (nine on existing definitions plus the root `citations`, sixteen inside the cryptography block); two extended enumerations (`hash-alg`, `externalReference.type`); 16 newly deprecated nodes; and 46 changed property objects that are otherwise descriptions, a title and one `meta:enum`.
+- **§90.7 now states that inventory:** a lead paragraph with the method and the counts, four grouped bullets, and a closing paragraph naming the members this bridge reads. The opening of `cyclonedx.md` and the `specVersion` bullet of ADR-0020 were scoped to the members read and point at §90.7 instead of carrying partial lists of their own.
+- **No rule moved.** `CYC-2` still names the two editions; no schema, vector, rule or test changed. CHANGELOG `Fixed` and MEMORY record the defect and the method.
+
+**Verified:** 205 unit tests OK; `conform --coverage` 229/229 PASS (109/152 referenced, 43 exempt, 0 uncovered); seven examples validate; `check-cyclonedx` → `0` with the artifact recomputed; HEAD equals the remote after the push.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **Every bridge this repository planned is written.** The only documented deferral left is `extensions["variorum:semver"].tag`, which holds one tag per record; adding an array later is a compatible bridge revision but needs an ADR.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-11-29 (the last planned bridge: CycloneDX)
+
+**Did:** finished the work the previous run left wired but uncommitted — `spec/90-extensions/cyclonedx.md` was written and the tool half-implemented; this session connected it end to end, verified it, and closed the sixth and last planned bridge.
+
+- **What the bridge decides.** A claim is a pointer at *one revision* of a CycloneDX BOM: `extensions["variorum:cyclonedx"]` with `specVersion` (`"1.6"`/`"1.7"`), `serialNumber` (lowercase `urn:uuid:` UUID), `revision` (the document's integer `version`, default `1`) and an optional `component` (a `bom-ref`, not a BOM-Link). Two identity values rather than one because ECMA-424 §5.3 defines BOM identity as `serialNumber` + `version` and §6.4 increments the counter; unlike SPDX, whose reissue takes a new namespace. The member is `revision` because `version` already means the edition in the SPDX claim.
+- **The equality, and its limits (§90.3).** A component of type `file` hashes the artifact's bytes, so its `SHA-256` can equal the digest. Any other type has no defined pre-image — §6.6.1.16 says only "the hashes of the component" — so no comparison exists; and the shared `content` pattern admits 32/40/64/96/128 hex digits for every algorithm, so a `SHA-256` entry must be 64 digits to be a value. An uppercase value names the same bytes and still compares (§6.6.1.16.3); an SPDX `checksumValue` must be lowercase, this one need not.
+- **The claim carries no hash** (ADR-0020, ADR-0013's argument sharper): the value would often be numerically right, and for a non-`file` component it would be a statement about bytes nobody named. Identity stays the digest (`CYC-7`).
+- **`variorum check-cyclonedx <record> <document> [--artifact <file>]`** (tool 0.13.0) performs `CYC-8` and `CYC-9`: validates the record, compares `bomFormat`/`specVersion`/`serialNumber`/effective `version` with the claim, resolves the named `bom-ref` through `metadata.component`, `components` and nested `components`, and compares the file component's `SHA-256` with the digest, recomputing the artifact's when given. Exit `0` agreement, `1` disagreement, `2` no comparison defined — a component the document lacks, or defines twice, is `1`, not `2`. The command never prints `OK` for a comparison it did not make.
+- **Vectors:** 18 in `spec/vectors/cyclonedx.json` (17 bridge-marked plus one unclaimed accept); `CYC-8`..`CYC-10` exempted with consumer reasons. Suite 211 → 229 in fourteen groups; coverage 102/142 → 109/152 rules referenced, 40 → 43 exempt, 0 uncovered.
+- **Tests:** `CyclonedxBridgeTests` (10) recomputes the fixture's `SHA-256`/`SHA-1` from `hello.txt` and asserts the claim against `hello.cdx.json`; `CheckCyclonedxTests` (23) covers every exit path including a nested component, a duplicate `bom-ref` and a missing `version` defaulting to `1`. `tests/test_schema.py` and `tests/test_vectors.py` know the sixth bridge and the fourteenth group.
+- **Fixture:** `hello.cdx.json` was validated against the published CycloneDX 1.7 schema (fetched fresh, checked with `jsonschema` in a throwaway venv, 0 errors). The schema is not vendored; the check is a recorded measurement, not a test of this repository.
+- **Docs:** README, `spec/00-overview.md` §8, `spec/90-extensions/README.md` (Planned is now empty), `spec/vectors/README.md`, CONTEXT, PLAN, CHANGELOG, STATE.
+
+**Verified in the working tree:** 205 unit tests OK (was 172); `conform --coverage --verbose` 229/229 PASS (109/152 referenced, 43 exempt, 0 uncovered); seven examples validate; `check-cyclonedx` run by hand on the fixture → `0` with the artefact recomputed from the bytes. **The run ended before `git add`:** the bridge sat uncommitted until the session above, which re-ran every check and committed it. The `HEAD equals the remote` sentence this entry originally carried described a push that had not happened, and was corrected here.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **Every bridge this repository planned is written.** The only documented deferral left is `extensions["variorum:semver"].tag`, which holds one tag per record; adding an array later is a compatible bridge revision but needs an ADR.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-11-28 (evening: `SPDX-7` performed instead of stated)
 
 **Did:** closed the deferral that was a broken promise rather than a missing feature — the specification told a consumer to compare a record's digest with an SPDX file element's `SHA256`, and the reference tool had no command that took an SPDX document.
 
