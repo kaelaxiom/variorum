@@ -574,3 +574,38 @@ Close the oldest documented deferral: `conform --verbose` had no "skipped bridge
 
 - Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration.
 - The documented deferrals left: one `semver.tag` per record, `SPDX-7` stated but not performed, CycloneDX planned.
+
+---
+
+# SESSION — 2026-11-28 (evening): `SPDX-7` performed, not only stated
+
+## Objective
+
+Close the oldest documented deferral a repository can close without an owner decision: `SPDX-7` required a consumer to compare a record's digest with a file element's `SHA256`, and no command in the repository took an SPDX document. CycloneDX needs a whole bridge and `semver.tag` needs a claim-shape decision; this one needed the implementation the exemption assumed.
+
+## Done
+
+- **`variorum check-spdx <record> <document> [--artifact <file>]`** (`compare_spdx`, `spdx_element`, `spdx_checksums`, `SpdxComparison`, `load_json_object`), tool 0.12.0. It validates the record first, then compares the claim's `document` with the document's `documentNamespace`, the claim's `version` with `SPDXVersion`, resolves the element the claim names among `files`/`packages`, and compares the file element's `SHA256` with `artifact.digest` — recomputing the artifact's hash when `--artifact` is given. Exit `0` agreement, `1` disagreement, `2` no comparison defined.
+- **`2` is a separate answer, not a weaker pass.** No `element`, a package element, a file with no `SHA256`, a value that is not 64 hex digits, or a file that is not a JSON object all return `2`; the command never prints `OK` for a comparison it did not make. A package checksum equal to the digest is still `2`, because §90.3 says the value can coincide and `SPDX-7` says no comparison exists.
+- **A defect in §90.5 fixed:** the prose promised a local check "on a package that is a single blob" while `SPDX-7` says no comparison is defined for a package. The paragraph now states what the rule states, and the command's behaviour is the rule's.
+- **§90.10's three "does not" bullets scoped:** "does not parse", "does not look anything up", "does not recompute" were true of record validation and false of the tool. They now say so, and name `check-spdx` as the consumer that opens one document and never fetches one.
+- **ADR-0019** records the four options — `validate --spdx-document` (refused: conformance would depend on a neighbouring file), leaving the rule unperformed (refused: an exemption about vectors is not permission for the tool to have no implementation), a generic `check` (refused: only SPDX has a document to open), a named consumer command (chosen) — plus why a package equality is not evidence and why an uppercase checksum still compares.
+- **`CheckSpdxTests`** (18 tests) in `tests/test_validate.py`; `SPDX-7`'s exemption reason names the command; README, extensions README and CHANGELOG updated.
+
+## Verified
+
+- 172 unit tests OK (was 154).
+- `conform --coverage`: 211/211 PASS; 102/142 rules referenced, 40 exempt, 0 uncovered.
+- Seven examples validate.
+- The command run by hand on the shipped fixture: `check-spdx <base spdx record> hello.spdx.json --artifact hello.txt` → 0, six lines, `OK — the record, the document and the artifact agree about the same bytes (SPDX-7)`; without `--artifact` it ends with the sentence that two statements were compared and not a recomputation from the bytes; a package element → 2 with `[SPDX-7]`; a document with another namespace → 1 with `[SPDX-3]`.
+
+## Decisions
+
+- **A consumer obligation with no consumer is a preference wearing a normative keyword.** The exemption is about what a *vector* can decide, not about what the implementation can do; the reference tool can hold three files even when a vector can hold one.
+- **Disagreement and no-comparison are different exit codes.** Reporting `0` for a claim with no `element` would repeat the defect `CON-29` closed for skipped vectors, one level down: a green mark over a comparison nobody made.
+- **The command is not a second validator.** It reads four facts and one checksum, never decides whether the document is conformant SPDX, and refuses to compare a verification code, a `SHA1` or an external document checksum (`SPDX-8`).
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- Two documented deferrals left: one `semver.tag` per record, and CycloneDX as the one planned bridge.

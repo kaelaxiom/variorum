@@ -164,3 +164,15 @@ All three case studies ran `python3 tools/variorum.py` over paths relative to th
 `CON-9` let an implementation skip the bridge vectors it does not claim, and nothing required the report to say how many it skipped. A runner that skipped the vectors it failed produced the same `PASS` as one that skipped exactly the five bridges — the difference lived in a flag, not in the artifact anyone reads. The fix was not a line per skipped vector (144 lines restating public data) but a profile derived from the suite: per class, per bridge, plus one line reconciling the smallest claim with the total.
 
 **Lesson:** when a rule lets an implementation skip something, the report must name what the skip excluded and under which rule. A green count over an unstated subset is not a weaker result — it is an untraceable one, and the argument that makes a rejection cite its rule applies to every number a report prints. Derive such counts from the artifact that defines them, never from a document that will be stale at the next edit.
+
+## 2026-11-28 — An exemption about vectors is not an exemption from implementing the rule
+
+`SPDX-7` was exempted from the suite because a vector describes one record and the comparison needs a record, a document and an artifact. The reason was true and was read as a description of the implementation: the reference tool also never opened an SPDX document, so a record could point at a bill of materials about different bytes and `validate` printed `OK`. The exemption is about what a *test* can decide, not about what the tool can do — the tool can hold three files even when a vector holds one.
+
+**Lesson:** when a rule is exempted for "needs something a record does not carry", check whether the reference implementation has that something available anyway. If it does, the exemption is honest about the suite and a gap in the tool, and the gap is invisible precisely because the rule is normative and exempt. An exemption list is an inventory of what cannot be tested, never a list of what need not be implemented.
+
+## 2026-11-28 — A section's prose can contradict its own rules, and no test reads prose
+
+The SPDX bridge promised a local check "on a file element, and on a package that is a single blob" in §90.5, twenty lines below `SPDX-7`'s "When `element` names a package, no such comparison is defined". Both sentences were shipped for days. `tests/test_docs.py` checks links; nothing compares a section's summary with the rules it summarises, because the summary is prose and the rules are prose.
+
+**Lesson:** when implementing a rule, read the surrounding rationale against the rule text. A summary that promises more than the rule licenses is where an implementation chooses the friendly reading — and the discrepancy is found by writing the code, not by reviewing the document. Fix the prose in the same commit, because the next reader will trust the paragraph they read first.

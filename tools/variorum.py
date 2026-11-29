@@ -10,6 +10,7 @@ Commands
     variorum digest <artifact>
     variorum stamp <artifact> [options]
     variorum validate <record.json> [--artifact <artifact>]
+    variorum check-spdx <record.json> <document.json> [--artifact <artifact>]
     variorum conform [--vectors <dir>] [--coverage] [--verbose]
     variorum show <record.json>
     variorum graph <record.json>... [--mermaid]
@@ -35,7 +36,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.11.0"
+TOOL_VERSION = "0.12.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -145,6 +146,11 @@ SPDX_DOCUMENT_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:[^\s#]+$")
 # element identifier.
 SPDX_ELEMENT_PATTERN = re.compile(r"^SPDXRef-[A-Za-z0-9.-]+$")
 SPDX_RESERVED_ELEMENT = "SPDXRef-DOCUMENT"
+# §8.4: a checksumValue is hexadecimal. The bridge compares values, not
+# documents: an uppercase document is not conformant SPDX and the comparison
+# does not become a validator on that account, but it does refuse to compare a
+# value that is not a SHA-256 at all.
+SPDX_SHA256_VALUE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 PROV_BRIDGE = "variorum:prov"
 PROV_MEMBERS = {"version"}
@@ -877,6 +883,180 @@ def validate_spdx_bridge(record: dict[str, Any], report: Report) -> None:
             )
 
 
+@dataclass
+class SpdxComparison:
+    """The outcome of comparing a record's SPDX claim with the document it names.
+
+    ``status`` is the exit status the command returns: ``0`` when every
+    comparison the claim defines agreed, ``1`` when one disagreed, and ``2``
+    when the claim defines no comparison at all (SPDX-7, SPDX-8). ``lines`` is
+    what was read, in print order, and ``failures`` holds the sentences that
+    explain a non-zero status, each prefixed with the rule being executed.
+    """
+
+    status: int
+    lines: list[str] = field(default_factory=list)
+    failures: list[str] = field(default_factory=list)
+
+
+def spdx_checksums(element: dict[str, Any]) -> dict[str, str]:
+    """The algorithm → value pairs an SPDX element carries, ignoring malformed entries."""
+    checksums = element.get("checksums")
+    if not isinstance(checksums, list):
+        return {}
+    pairs: dict[str, str] = {}
+    for entry in checksums:
+        if not isinstance(entry, dict):
+            continue
+        algorithm = entry.get("algorithm")
+        value = entry.get("checksumValue")
+        if isinstance(algorithm, str) and isinstance(value, str):
+            pairs[algorithm] = value
+    return pairs
+
+
+def spdx_element(document: dict[str, Any], identifier: str) -> tuple[str, dict[str, Any]] | None:
+    """Find the file or package element an SPDXID names, and say which it is.
+
+    SPDX-4 lets a claim name a package or a file element; no other member of a
+    document describes one whole artifact. The lookup happens in the document
+    the reader supplied and never fetches one by its namespace (90.10).
+    """
+    for member, kind in (("files", "file"), ("packages", "package")):
+        entries = document.get(member)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if isinstance(entry, dict) and entry.get("SPDXID") == identifier:
+                return kind, entry
+    return None
+
+
+def compare_spdx(
+    record: dict[str, Any],
+    document: dict[str, Any],
+    artifact: Path | None = None,
+) -> SpdxComparison:
+    """Perform the consumer's comparison of SPDX-7 against the document a claim names.
+
+    ``validate`` never opens a foreign document (90.10): a record's conformance
+    must not depend on which file a reader happens to hold. This function is
+    the other half — what SPDX-7 asks a consumer holding the artifact, the
+    document and the claim to do. It reads only the facts the claim names: the
+    document namespace and edition, the element, and that element's checksums.
+    It does not decide whether the document is conformant SPDX, and it refuses
+    to compare a value the claim gives it no standing to compare (SPDX-8).
+    """
+    extensions = record.get("extensions")
+    claim = extensions.get(SPDX_BRIDGE) if isinstance(extensions, dict) else None
+    if not isinstance(claim, dict):
+        return SpdxComparison(2, ["claim     (none)"], [
+            "[SPDX-1] the record carries no 'variorum:spdx' claim: there is no document to check",
+        ])
+
+    element = claim.get("element")
+    claim_line = f"claim     SPDX {claim.get('version')}  {claim.get('document')}"
+    if isinstance(element, str):
+        claim_line += f"  element {element}"
+    lines = [claim_line]
+
+    namespace = document.get("documentNamespace")
+    declared_version = document.get("spdxVersion")
+    lines.append(
+        "document  "
+        + (declared_version if isinstance(declared_version, str) else "(no SPDXVersion)")
+        + "  "
+        + (namespace if isinstance(namespace, str) else "(no documentNamespace)")
+    )
+
+    if not isinstance(namespace, str) or not namespace:
+        return SpdxComparison(2, lines, [
+            "[SPDX-3] the document states no 'documentNamespace', so it cannot be read as the document the claim names",
+        ])
+    if claim.get("document") != namespace:
+        return SpdxComparison(1, lines, [
+            f"[SPDX-3] the claim names {claim.get('document')}; this document's namespace is {namespace}",
+        ])
+
+    if not isinstance(declared_version, str) or not declared_version.startswith("SPDX-"):
+        return SpdxComparison(2, lines, [
+            "[SPDX-2] the document states no 'SPDXVersion' of the form SPDX-<major>.<minor>, "
+            f"so the edition the claim names ({claim.get('version')}) cannot be confirmed",
+        ])
+    edition = declared_version.removeprefix("SPDX-")
+    if edition != claim.get("version"):
+        return SpdxComparison(1, lines, [
+            f"[SPDX-2] the claim is written against {claim.get('version')}; this document declares {declared_version}",
+        ])
+
+    if not isinstance(element, str):
+        return SpdxComparison(2, lines, [
+            "[SPDX-8] the claim names no element: it says only that the artifact is in the document's scope, "
+            "and no checksum can be compared",
+        ])
+
+    found = spdx_element(document, element)
+    if found is None:
+        return SpdxComparison(1, lines, [
+            f"[SPDX-4] this document defines no element with SPDXID {element}: the claim names an element the "
+            "document does not contain",
+        ])
+    kind, target = found
+
+    checksums = spdx_checksums(target)
+    if kind == "package":
+        detail = ", ".join(f"{algorithm} {value}" for algorithm, value in sorted(checksums.items())) or "none"
+        lines.append(f"element   {element}  package (checksums: {detail})")
+        return SpdxComparison(2, lines, [
+            "[SPDX-7] a package checksum is over the package's blob, which may be an archive that contains the "
+            "artifact, so no comparison is defined for a package element",
+        ])
+
+    lines.append(f"element   {element}  file {target.get('fileName', '(unnamed)')}")
+    sha256 = checksums.get("SHA256")
+    if sha256 is None:
+        detail = ", ".join(sorted(checksums)) or "none"
+        return SpdxComparison(2, lines, [
+            f"[SPDX-7] {element} carries no SHA256 checksum (algorithms present: {detail}); SPDX-8 forbids reading "
+            "another algorithm's value as the digest, so there is nothing to compare",
+        ])
+    if not SPDX_SHA256_VALUE.fullmatch(sha256):
+        return SpdxComparison(2, lines, [
+            f"[SPDX-7] {element}'s SHA256 value {sha256!r} is not 64 hexadecimal digits: there is nothing to compare",
+        ])
+
+    artifact_member = record.get("artifact")
+    digest = artifact_member.get("digest") if isinstance(artifact_member, dict) else None
+    if not isinstance(digest, str) or not DIGEST_PATTERN.fullmatch(digest):
+        return SpdxComparison(2, lines, [
+            "[ID-2] the record states no valid 'artifact.digest': there is nothing to compare",
+        ])
+
+    lines.append(f"digest    {digest}")
+    lines.append(f"sha256    {sha256}")
+    if digest.removeprefix("sha256:") != sha256.lower():
+        return SpdxComparison(1, lines, [
+            f"[SPDX-7] the record identifies the artifact as {digest}; the document's file element says "
+            f"sha256:{sha256.lower()} — the two statements are about different bytes",
+        ])
+
+    if artifact is not None:
+        recomputed = file_digest(artifact)
+        lines.append(f"artifact  {recomputed}  recomputed from {artifact}")
+        if recomputed != digest:
+            return SpdxComparison(1, lines, [
+                f"[ID-3] the artifact at {artifact} is {recomputed}, not the {digest} the record states",
+            ])
+        lines.append("OK — the record, the document and the artifact agree about the same bytes (SPDX-7)")
+        return SpdxComparison(0, lines)
+
+    lines.append("artifact  (not given: two statements were compared, not a recomputation from the bytes)")
+    lines.append(
+        "OK — the record's digest is the file element's SHA256 (SPDX-7); pass --artifact to recompute it from the bytes"
+    )
+    return SpdxComparison(0, lines)
+
+
 def validate_prov_bridge(record: dict[str, Any], report: Report) -> None:
     """PROV-1..PROV-3 (spec/90-extensions/prov.md).
 
@@ -1384,6 +1564,19 @@ def load_record(path: Path) -> dict[str, Any]:
         raise SystemExit(f"{path}: not valid JSON — {error}") from error
 
 
+def load_json_object(path: Path) -> dict[str, Any]:
+    """Read a JSON object from disk — an SPDX document — with a readable error."""
+    if not path.is_file():
+        raise SystemExit(f"{path}: not a file")
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise SystemExit(f"{path}: not valid JSON — {error}") from error
+    if not isinstance(loaded, dict):
+        raise SystemExit(f"{path}: an SPDX document must be a JSON object")
+    return loaded
+
+
 def command_digest(arguments: argparse.Namespace) -> int:
     artifact = Path(arguments.artifact)
     if not artifact.is_file():
@@ -1459,6 +1652,37 @@ def command_validate(arguments: argparse.Namespace) -> int:
         print(f"OK — record conforms to Variorum {record.get('variorum')} ({classes})")
         return 0
     return 1
+
+
+def command_check_spdx(arguments: argparse.Namespace) -> int:
+    """SPDX-7 as a command: the record's digest against the document's file element.
+
+    The record is validated first, because the check compares two statements
+    that must each be well formed: an invalid record is refused rather than
+    partly checked. Nothing here decides whether the SPDX document is
+    conformant — that stays its own tools' question (90.10).
+    """
+    record = load_record(Path(arguments.record))
+    artifact = Path(arguments.artifact) if arguments.artifact else None
+    if artifact is not None and not artifact.is_file():
+        raise SystemExit(f"{artifact}: not a file")
+
+    validation = validate_record(record, artifact)
+    for issue in validation.warnings:
+        print(f"warning {issue}", file=sys.stderr)
+    if not validation.ok:
+        for issue in validation.errors:
+            print(issue, file=sys.stderr)
+        return 1
+
+    comparison = compare_spdx(record, load_json_object(Path(arguments.document)), artifact)
+    for line in comparison.lines:
+        print(line)
+    if comparison.failures:
+        sys.stdout.flush()  # keep the facts ahead of the failures when output is piped
+    for failure in comparison.failures:
+        print(failure, file=sys.stderr)
+    return comparison.status
 
 
 def render_tool_chain(tool: object) -> str:
@@ -1557,6 +1781,15 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser.add_argument("record")
     validate_parser.add_argument("--artifact", help="also verify the digest against this file")
     validate_parser.set_defaults(handler=command_validate)
+
+    check_spdx_parser = subparsers.add_parser(
+        "check-spdx",
+        help="compare a record's SPDX claim with the document it names (SPDX-7)",
+    )
+    check_spdx_parser.add_argument("record")
+    check_spdx_parser.add_argument("document", help="the SPDX 2.3 JSON document the claim names")
+    check_spdx_parser.add_argument("--artifact", help="also recompute the artifact's SHA-256 and compare it with both")
+    check_spdx_parser.set_defaults(handler=command_check_spdx)
 
     conform_parser = subparsers.add_parser("conform", help="run the conformance vector suite")
     conform_parser.add_argument("--vectors", help="directory holding the vector files (default: spec/vectors)")

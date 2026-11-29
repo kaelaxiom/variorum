@@ -771,6 +771,208 @@ class SpdxBridgeTests(unittest.TestCase):
         self.assert_accepted(record_with(extensions={"org.example:sbom": self.NAMESPACE}))
 
 
+class CheckSpdxTests(unittest.TestCase):
+    """SPDX-7 as a command: the digest against the file element the claim names.
+
+    `validate` never opens a foreign document, so the bridge's consumer
+    obligation had no implementation at all. `check-spdx` is that
+    implementation, and these tests hold it to the distinction the rule draws:
+    agreement, disagreement, and no comparison defined — the third is not a
+    weaker pass, it is a different answer (ADR-0019).
+    """
+
+    FIXTURE = ROOT / "spec" / "vectors" / "fixtures" / "hello.txt"
+    DOCUMENT = ROOT / "spec" / "vectors" / "fixtures" / "hello.spdx.json"
+    NAMESPACE = "https://variorum.spec/spdxdocs/variorum-hello-fixture-3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+
+    def setUp(self) -> None:
+        self.document = json.loads(self.DOCUMENT.read_text(encoding="utf-8"))
+        digest = variorum.file_digest(self.FIXTURE)
+        self.record = record_with(
+            id=variorum.record_id_for(digest),
+            artifact={"digest": digest, "size": self.FIXTURE.stat().st_size, "mediaType": "text/plain"},
+            scheme={"name": "none"},
+            extensions={"variorum:spdx": {
+                "version": "2.3",
+                "document": self.NAMESPACE,
+                "element": "SPDXRef-File-hello",
+            }},
+        )
+
+    def test_the_fixture_record_and_document_agree(self) -> None:
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(0, comparison.status, comparison.failures)
+        self.assertEqual([], comparison.failures)
+        self.assertTrue(any("OK —" in line for line in comparison.lines))
+        self.assertTrue(any(variorum.file_digest(self.FIXTURE) in line for line in comparison.lines))
+        self.assertTrue(any("not a recomputation" in line for line in comparison.lines))
+
+    def test_a_different_digest_is_a_disagreement(self) -> None:
+        other = "sha256:" + "b" * 64
+        record = copy.deepcopy(self.record)
+        record["artifact"]["digest"] = other
+        record["id"] = variorum.record_id_for(other)
+        comparison = variorum.compare_spdx(record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[SPDX-7]"), comparison.failures)
+
+    def test_a_different_namespace_is_not_the_document_claimed(self) -> None:
+        self.document["documentNamespace"] = "https://example.org/another-sbom"
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[SPDX-3]"), comparison.failures)
+
+    def test_a_document_without_a_namespace_defines_no_comparison(self) -> None:
+        del self.document["documentNamespace"]
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[SPDX-3]"), comparison.failures)
+
+    def test_an_edition_mismatch_is_a_disagreement(self) -> None:
+        self.document["spdxVersion"] = "SPDX-2.2"
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[SPDX-2]"), comparison.failures)
+
+    def test_a_document_without_an_edition_defines_no_comparison(self) -> None:
+        del self.document["spdxVersion"]
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[SPDX-2]"), comparison.failures)
+
+    def test_an_element_the_document_lacks_is_a_disagreement(self) -> None:
+        self.record["extensions"]["variorum:spdx"]["element"] = "SPDXRef-File-absent"
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[SPDX-4]"), comparison.failures)
+
+    def test_a_package_element_defines_no_comparison(self) -> None:
+        self.record["extensions"]["variorum:spdx"]["element"] = "SPDXRef-Package-hello"
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[SPDX-7]"), comparison.failures)
+
+    def test_a_package_checksum_equal_to_the_digest_is_not_evidence(self) -> None:
+        """§90.3: the value can coincide; SPDX-7 defines no comparison for it.
+
+        Reporting this equality as agreement is the copy the bridge refuses
+        (ADR-0013): numerically right and not a statement the claim licenses.
+        """
+        digest = self.record["artifact"]["digest"].removeprefix("sha256:")
+        self.document["packages"][0]["checksums"] = [{"algorithm": "SHA256", "checksumValue": digest}]
+        self.record["extensions"]["variorum:spdx"]["element"] = "SPDXRef-Package-hello"
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(any(digest in line for line in comparison.lines), comparison.lines)
+        self.assertFalse(any("OK —" in line for line in comparison.lines))
+
+    def test_a_claim_without_an_element_defines_no_comparison(self) -> None:
+        del self.record["extensions"]["variorum:spdx"]["element"]
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[SPDX-8]"), comparison.failures)
+
+    def test_a_file_without_a_sha256_defines_no_comparison(self) -> None:
+        element = self.document["files"][0]
+        element["checksums"] = [entry for entry in element["checksums"] if entry["algorithm"] != "SHA256"]
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertIn("SHA256", comparison.failures[0])
+        self.assertIn("SPDX-7", comparison.failures[0])
+
+    def test_a_value_that_is_not_a_sha256_defines_no_comparison(self) -> None:
+        for value in ("a370e4f1", "z" * 64, "sha256:" + "a" * 64):
+            with self.subTest(value=value):
+                self.document["files"][0]["checksums"] = [
+                    entry for entry in self.document["files"][0]["checksums"] if entry["algorithm"] != "SHA256"
+                ] + [{"algorithm": "SHA256", "checksumValue": value}]
+                comparison = variorum.compare_spdx(self.record, self.document)
+                self.assertEqual(2, comparison.status, value)
+                self.assertTrue(comparison.failures[0].startswith("[SPDX-7]"), comparison.failures)
+
+    def test_an_uppercase_checksum_still_compares(self) -> None:
+        """The check compares values, not documents: case is not a disagreement.
+
+        An uppercase checksum is not conformant SPDX (§8.4), and this command
+        is not the place that decides so — but the bytes it names are the same.
+        """
+        for entry in self.document["files"][0]["checksums"]:
+            if entry["algorithm"] == "SHA256":
+                entry["checksumValue"] = entry["checksumValue"].upper()
+        comparison = variorum.compare_spdx(self.record, self.document)
+        self.assertEqual(0, comparison.status, comparison.failures)
+
+    def test_the_artifact_is_recomputed_when_given(self) -> None:
+        comparison = variorum.compare_spdx(self.record, self.document, self.FIXTURE)
+        self.assertEqual(0, comparison.status, comparison.failures)
+        self.assertTrue(any("recomputed from" in line for line in comparison.lines))
+        self.assertTrue(any("the record, the document and the artifact agree" in line for line in comparison.lines))
+
+        with tempfile.TemporaryDirectory() as directory:
+            other = Path(directory) / "other.txt"
+            other.write_bytes(self.FIXTURE.read_bytes() + b"\n")
+            comparison = variorum.compare_spdx(self.record, self.document, other)
+        self.assertEqual(1, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[ID-3]"), comparison.failures)
+
+    def test_a_record_without_the_claim_has_nothing_to_check(self) -> None:
+        comparison = variorum.compare_spdx(record_with(), self.document)
+        self.assertEqual(2, comparison.status)
+        self.assertTrue(comparison.failures[0].startswith("[SPDX-1]"), comparison.failures)
+
+    def test_an_spdx_document_must_be_a_json_object(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            for name, text, expected in (
+                ("array.json", "[]", "must be a JSON object"),
+                ("broken.json", "{", "not valid JSON"),
+            ):
+                path = directory / name
+                path.write_text(text, encoding="utf-8")
+                with self.subTest(name=name), self.assertRaises(SystemExit) as raised:
+                    variorum.load_json_object(path)
+                self.assertIn(expected, str(raised.exception))
+            with self.assertRaises(SystemExit) as raised:
+                variorum.load_json_object(directory / "absent.json")
+            self.assertIn("not a file", str(raised.exception))
+
+    def test_the_command_prints_the_comparison_and_returns_its_status(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            record_path = directory / "hello.variorum.json"
+            record_path.write_text(json.dumps(self.record), encoding="utf-8")
+            arguments = argparse.Namespace(record=str(record_path), document=str(self.DOCUMENT), artifact=str(self.FIXTURE))
+
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = variorum.command_check_spdx(arguments)
+            self.assertEqual(0, status, errors.getvalue())
+            self.assertIn("SPDX-7", output.getvalue())
+            self.assertEqual("", errors.getvalue())
+
+            record_path.write_text(json.dumps(record_with()), encoding="utf-8")
+            arguments = argparse.Namespace(record=str(record_path), document=str(self.DOCUMENT), artifact=None)
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = variorum.command_check_spdx(arguments)
+            self.assertEqual(2, status)
+            self.assertIn("[SPDX-1]", errors.getvalue())
+
+    def test_the_command_refuses_a_record_that_does_not_validate(self) -> None:
+        broken = copy.deepcopy(self.record)
+        del broken["scheme"]
+        with tempfile.TemporaryDirectory() as directory:
+            record_path = Path(directory) / "broken.variorum.json"
+            record_path.write_text(json.dumps(broken), encoding="utf-8")
+            arguments = argparse.Namespace(record=str(record_path), document=str(self.DOCUMENT), artifact=None)
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = variorum.command_check_spdx(arguments)
+        self.assertEqual(1, status)
+        self.assertIn("[SCH-1]", errors.getvalue())
+        self.assertEqual("", output.getvalue())
+
+
 class ProvBridgeTests(unittest.TestCase):
     """PROV-1..PROV-3: the bridge fixes a projection and binds only the records that claim it (ADR-0014)."""
 

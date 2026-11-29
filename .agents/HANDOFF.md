@@ -1,6 +1,26 @@
 # HANDOFF
 
-## Last session — 2026-11-28 (midday: the report accounts for what it skipped)
+## Last session — 2026-11-28 (evening: `SPDX-7` performed instead of stated)
+
+**Did:** closed the deferral that was a broken promise rather than a missing feature — the specification told a consumer to compare a record's digest with an SPDX file element's `SHA256`, and the reference tool had no command that took an SPDX document.
+
+- **The defect.** `SPDX-7` is exempted from the vector suite with a reason that is correct about vectors (a vector holds one record) and was read as though it excused the implementation. But the tool is a consumer too and can be handed all three things a comparison needs. So a record could point at a bill of materials whose file element describes *different bytes*, pass `validate` with `OK`, and nobody would notice: both documents are well-formed and the disagreement is exactly the point of the bridge. §90.10 said the bridge "parses no document and performs none itself" — true of record validation, false of the tool, which is the kind of sentence that survives review until someone tries to run the rule.
+- **`variorum check-spdx <record> <document> [--artifact <file>]`** (tool 0.12.0). It validates the record first, then compares the document's `documentNamespace` with the claim's `document`, its `SPDXVersion` with the claim's `version`, resolves the element the claim names among `files`/`packages`, and compares the file element's `SHA256` with `artifact.digest`, recomputing the artifact's hash when `--artifact` is given. Exit `0` agreement, `1` disagreement, `2` no comparison defined.
+- **`2` is a separate answer.** No `element`, a package element, a file element without `SHA256`, a value that is not 64 hex digits, or a file that is not a JSON object all return `2`; the command never prints `OK` for a comparison it did not make — the accounting `CON-29` demanded of a conformance report, one level down. A package checksum that *equals* the digest is still `2`: §90.3 says the value can coincide and `SPDX-7` says no comparison exists, and calling it agreement would be the copy ADR-0013 refuses.
+- **A prose defect in §90.5 fixed.** The paragraph promised a local check "on a package that is a single blob" while `SPDX-7` says no comparison is defined for a package; the two sentences had coexisted since the bridge landed. The prose now says what the rule says, and the command behaves like the rule. §90.10's three "does not" bullets (parse, look up, recompute) are scoped to record validation and name the consumer command as the exception that is not one.
+- **ADR-0019** records the four options — `validate --spdx-document` (refused: a record's verdict would depend on which second file a reader passed), leaving the rule unperformed (refused: an exemption about vectors is not permission for the tool to have no implementation), a generic `check` (refused: only SPDX has a foreign document to open), a named consumer command (chosen) — plus why package equality is not evidence and why an uppercase checksum still compares (the command judges values, not documents).
+- **`CheckSpdxTests`** (18 tests) in `tests/test_validate.py`: the fixture pair agrees, every disagreement cites its rule (`SPDX-2`, `SPDX-3`, `SPDX-4`, `SPDX-7`, `ID-3`), every "no comparison" shape returns `2`, the artifact is recomputed when given, a JSON array / broken JSON / missing path is refused with a sentence, and the command's streams and exit codes are exercised end to end.
+- **Docs:** README and `spec/90-extensions/README.md` point at the command; `spec/vectors/exemptions.json`'s `SPDX-7` reason names it; CHANGELOG records the command, the prose fix and the test class.
+
+**Verified:** 172 unit tests OK (was 154); `conform --coverage` 211/211 PASS, 102/142 rules referenced, 40 exempt, 0 uncovered; seven examples validate; `check-spdx` run by hand on the shipped fixture (`0`), a package element (`2`, `[SPDX-7]`) and a document with another namespace (`1`, `[SPDX-3]`); HEAD equals the remote.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **Two documented deferrals remain:** `extensions["variorum:semver"].tag` holds one tag per record, and CycloneDX is the one planned bridge. Neither could be closed today without an owner decision (a claim-shape change) or a whole new bridge.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-11-28 (midday: the report accounts for what it skipped)
 
 **Did:** closed the oldest documented deferral — `conform --verbose` had no "skipped bridge vector" report — by making a conformance report account for every vector, and printing the profile that makes the accounting checkable. The morning's lifecycle work (ADR-0017) was still uncommitted when this session started; it was re-verified and committed first as `368c950`.
 

@@ -16,6 +16,8 @@ Nothing here modifies the core specification. An extension may add keys under `e
 
 All five bridges are opt-in: the rules bind only records that carry the bridge's extension key (`extensions["variorum:semver"]`, `extensions["variorum:c2pa"]`, `extensions["variorum:swhid"]`, `extensions["variorum:spdx"]`, `extensions["variorum:prov"]`), and the class model stays at four ([ADR-0009](../../docs/adr/ADR-0009-semver-bridge-is-opt-in.md)). The C2PA bridge additionally refuses to copy anything out of the manifest it points at ([ADR-0011](../../docs/adr/ADR-0011-c2pa-bridge-references-the-manifest.md)); the SWHID bridge refuses to promote an identifier from another object model to the artifact's identity ([ADR-0012](../../docs/adr/ADR-0012-swhid-bridge-is-a-sibling-identifier.md)); the SPDX bridge refuses to copy a checksum that would often be numerically right ([ADR-0013](../../docs/adr/ADR-0013-spdx-bridge-points-at-the-sbom.md)); the PROV bridge is a projection rather than a pointer, because PROV gives a document no required identity to point at ([ADR-0014](../../docs/adr/ADR-0014-prov-bridge-is-a-profile-not-a-pointer.md)).
 
+The SPDX bridge is also the one that ships a consumer command: `variorum check-spdx <record> <document>` performs the comparison `SPDX-7` states, and answers `2` rather than `0` when the claim licenses none ([ADR-0019](../../docs/adr/ADR-0019-the-consumer-check-is-a-command-not-a-validator.md)).
+
 ## Planned
 
 | File | Standard | Question it answers |
