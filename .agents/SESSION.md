@@ -667,6 +667,7 @@ Commit the CycloneDX bridge the previous run left green but uncommitted, after r
 - 205 unit tests OK.
 - `conform --coverage` 229/229 PASS; 109/152 rules referenced, 43 exempt, 0 uncovered.
 - Seven examples validate; `check-cyclonedx` → `0`.
+- Committed as `366a1ed` and pushed to `main`; HEAD equals the remote.
 
 ## Decisions
 

@@ -9,7 +9,7 @@
 - **§90.7 now states that inventory:** a lead paragraph with the method and the counts, four grouped bullets, and a closing paragraph naming the members this bridge reads. The opening of `cyclonedx.md` and the `specVersion` bullet of ADR-0020 were scoped to the members read and point at §90.7 instead of carrying partial lists of their own.
 - **No rule moved.** `CYC-2` still names the two editions; no schema, vector, rule or test changed. CHANGELOG `Fixed` and MEMORY record the defect and the method.
 
-**Verified:** 205 unit tests OK; `conform --coverage` 229/229 PASS (109/152 referenced, 43 exempt, 0 uncovered); seven examples validate; `check-cyclonedx` → `0` with the artifact recomputed; HEAD equals the remote after the push.
+**Verified:** 205 unit tests OK; `conform --coverage` 229/229 PASS (109/152 referenced, 43 exempt, 0 uncovered); seven examples validate; `check-cyclonedx` → `0` with the artifact recomputed. The bridge and this correction are `366a1ed`; HEAD equals the remote after the push.
 
 **Left open:**
 - Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
