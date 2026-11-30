@@ -50,3 +50,25 @@ jobs:
           for vector in spec/vectors/*.json; do
             python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$vector"
           done
+
+  # The only job that installs a package, and it tests the *schema*, not the
+  # reference implementation: `tools/` stays stdlib-only (AGENTS.md). CON-30
+  # says the published schema must accept every record the specification
+  # accepts, and the standard JSON Schema validator is the authority on what
+  # the schema says — a hand-written evaluator would be a third rendering.
+  schema:
+    name: Schema against the suite (CON-30)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the reference JSON Schema validator
+        run: python3 -m pip install --quiet jsonschema
+
+      - name: Accept vectors and examples validate (CON-30), declared rules fire
+        run: python3 -m unittest discover -s tests -p "test_schema*.py" --verbose

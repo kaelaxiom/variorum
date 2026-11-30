@@ -200,3 +200,9 @@ Eleven sentences described how many vectors a bridge group holds or how many car
 `CheckCyclonedxTests` was recorded as 22 tests in the same entry that added it, and the commit holds 23. The number was written by hand beside the class name, so nothing could fail; the suite total (205) happened to be right, which made the local error harder to see, not easier.
 
 **Lesson:** a count written beside an artifact is only cheap when the artifact is frozen. A test class is not: it grows every time a refusal path is exercised. Describe the paths a class covers, not how many methods it has, unless the number is the point being measured — and when it is, derive it.
+
+## 2026-11-30 — A declaration's denominator is what the vectors cite, not what the spec defines
+
+ADR-0021 said "four of the 152 record rules are decided halfway by the schema and thirteen are not decided at all". The two sets were right; the denominator was not. The 152 is every rule the coverage contract counts, and 67 of them are never cited by a reject vector (21 only by accept vectors, 3 only by graph/JCS vectors, 43 not cited at all). Dividing 4 + 13 by it was arithmetic that could never reconcile. Measured per rule — for each rule a reject vector cites, does the schema reject every such vector? — the split is 85 = 68 complete + 4 halfway + 13 not at all, and 68 is exactly `SCHEMA_ENFORCED`.
+
+**Lesson:** when a sentence divides one group by a total, name the group the denominator actually counts and check that the parts add up to it before shipping the sentence. "N of M rules" invites M = every rule in the spec; what a measurement covers is usually "every rule a reject vector cites". A split that does not sum to its stated denominator is the cheapest detectable defect in prose, the same way "N, each X, plus one that is not X" is — and here it survived because the two sets were individually correct. Derive the denominator in the same script that derives the parts.

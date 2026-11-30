@@ -47,7 +47,8 @@
             "name": {
               "type": "string",
               "pattern": "^[a-z][a-z0-9-]*$",
-              "description": "SCH-2: a lowercase name. The reserved table in spec/02-scheme.md is informative; any other name is opaque to consumers."
+              "not": { "const": "none" },
+              "description": "SCH-2: a lowercase name. The reserved table in spec/02-scheme.md is informative; any other name is opaque to consumers. `none` is excluded from this branch so that SCH-3's 'no version' form is the only one it can take."
             },
             "version": { "type": "string", "minLength": 1 },
             "authority": { "type": "string", "format": "uri", "pattern": "^[a-z][a-z0-9+.-]*://" },
@@ -56,7 +57,12 @@
         }
       ]
     },
-    "created": { "type": "string", "format": "date-time" },
+    "created": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "CORE-5: an RFC 3339 timestamp with an explicit UTC offset. The pattern is the assertion, not `format`: in JSON Schema 2020-12 `format` is an annotation unless a dialect requires the Format-Assertion vocabulary, and this schema's dialect does not, so a conformant validator is free to ignore it."
+    },
     "producer": { "$ref": "#/$defs/actor" },
     "lineage": {
       "type": "object",
@@ -103,7 +109,8 @@
         "promptField": {
           "type": "string",
           "minLength": 1,
-          "description": "REC-24: the name the provider uses for the field whose value 'prompt' holds (REC-23), for example 'lyrics'. It cannot appear without 'prompt'; its absence means the mapping is unspecified, not that the generator has a single field."
+          "pattern": "\\S",
+          "description": "REC-24: the name the provider uses for the field whose value 'prompt' holds (REC-23), for example 'lyrics'. It must hold a visible character — whitespace is not a field name — and it cannot appear without 'prompt'; its absence means the mapping is unspecified, not that the generator has a single field."
         },
         "seed": { "type": ["integer", "string"] },
         "parameters": { "type": "object" },
@@ -113,7 +120,15 @@
             "type": "object",
             "required": ["ref", "role"],
             "properties": {
-              "ref": { "type": "string", "minLength": 1 },
+              "ref": {
+                "type": "string",
+                "minLength": 1,
+                "anyOf": [
+                  { "pattern": "^urn:variorum:sha256:[0-9a-f]{64}$" },
+                  { "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[\\S]+$" }
+                ],
+                "description": "REC-15: a Variorum id or an absolute URI. The two patterns are the reference tool's ID_PATTERN and URI_PATTERN, and tests/test_schema.py compares them."
+              },
               "role": { "type": "string", "minLength": 1 }
             }
           }
@@ -134,13 +149,18 @@
             }
           }
         },
-        "generatedAt": { "type": "string", "format": "date-time" }
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+          "description": "CORE-6: the same explicit-offset timestamp as `created`, asserted by the pattern rather than by `format`."
+        }
       },
       "dependentRequired": { "promptField": ["prompt"] },
       "allOf": [
         {
           "if": { "properties": { "kind": { "const": "build" } }, "required": ["kind"] },
-          "then": { "required": ["source"] }
+          "then": { "required": ["source", "tool"] }
         },
         {
           "if": { "properties": { "kind": { "const": "generative" } }, "required": ["kind"] },
@@ -173,7 +193,12 @@
                 "enum": ["draft", "candidate", "approved", "published", "superseded", "rejected", "archived"]
               },
               "actor": { "$ref": "#/$defs/actor" },
-              "at": { "type": "string", "format": "date-time" },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "CORE-6/STA-5: an explicit-offset timestamp, asserted by the pattern (see `created`)."
+              },
               "reason": { "type": "string" }
             }
           }
@@ -339,6 +364,63 @@
         "required": ["id", "artifact"]
       },
       "then": { "$comment": "Equality of the hex components is enforced by tools/variorum.py (ID-8); JSON Schema cannot express cross-field substring equality." }
+    },
+    {
+      "description": "CON-6: a record that declares the lineage class must carry the lineage member.",
+      "if": {
+        "required": ["extensions"],
+        "properties": {
+          "extensions": {
+            "required": ["variorum:conformance"],
+            "properties": { "variorum:conformance": { "contains": { "const": "lineage" } } }
+          }
+        }
+      },
+      "then": { "required": ["lineage"] }
+    },
+    {
+      "description": "CON-6: the same for the recipe class.",
+      "if": {
+        "required": ["extensions"],
+        "properties": {
+          "extensions": {
+            "required": ["variorum:conformance"],
+            "properties": { "variorum:conformance": { "contains": { "const": "recipe" } } }
+          }
+        }
+      },
+      "then": { "required": ["recipe"] }
+    },
+    {
+      "description": "CON-6: the same for the attestation class.",
+      "if": {
+        "required": ["extensions"],
+        "properties": {
+          "extensions": {
+            "required": ["variorum:conformance"],
+            "properties": { "variorum:conformance": { "contains": { "const": "attestation" } } }
+          }
+        }
+      },
+      "then": { "required": ["attestation"] }
+    },
+    {
+      "description": "SEM-2: claiming the SemVer bridge on a scheme that is not 'semver' contradicts itself.",
+      "if": {
+        "required": ["extensions"],
+        "properties": { "extensions": { "required": ["variorum:semver"] } }
+      },
+      "then": {
+        "properties": { "scheme": { "required": ["name"], "properties": { "name": { "const": "semver" } } } }
+      }
+    },
+    {
+      "description": "SEM-4: SemVer defines the order, so a claimed SemVer record must not carry scheme.sequence.",
+      "if": {
+        "required": ["extensions"],
+        "properties": { "extensions": { "required": ["variorum:semver"] } }
+      },
+      "then": { "properties": { "scheme": { "not": { "required": ["sequence"] } } } }
     }
   ],
   "$defs": {

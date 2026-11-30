@@ -99,5 +99,45 @@ class SchemaVocabularyTests(unittest.TestCase):
         self.assertIn("content", determinism.get("description", ""))
 
 
+class SchemaPatternTests(unittest.TestCase):
+    """The patterns that stand in for a rule must be the tool's, character for character.
+
+    A `format` is an annotation in JSON Schema 2020-12, so a timestamp rule that
+    relied on `format: date-time` was not enforced at all (CORE-5, CORE-6,
+    STA-5). The schema now carries patterns; this class keeps them identical to
+    the expressions `tools/variorum.py` compiles, so the two renderings cannot
+    drift into accepting different timestamps.
+    """
+
+    def location(self, *path: str) -> dict:
+        node = SCHEMA
+        for key in path:
+            node = node[key]
+        return node
+
+    def test_every_timestamp_asserts_an_offset(self) -> None:
+        expected = variorum.TIMESTAMP_PATTERN.pattern
+        for label, path in {
+            "created": ("properties", "created"),
+            "recipe.generatedAt": ("properties", "recipe", "properties", "generatedAt"),
+            "state.transitions[].at": ("properties", "state", "properties", "transitions", "items", "properties", "at"),
+        }.items():
+            node = self.location(*path)
+            self.assertEqual(expected, node.get("pattern"), f"{label} does not carry the tool's timestamp pattern")
+            self.assertEqual("date-time", node.get("format"), f"{label} should still describe itself as a date-time")
+
+    def test_input_ref_patterns_are_the_tools(self) -> None:
+        ref = self.location("properties", "recipe", "properties", "inputs", "items", "properties", "ref")
+        patterns = [branch["pattern"] for branch in ref["anyOf"]]
+        self.assertEqual([variorum.ID_PATTERN.pattern, variorum.URI_PATTERN.pattern], patterns, "REC-15 patterns drifted")
+
+    def test_the_two_scheme_branches_are_exclusive(self) -> None:
+        """SCH-3: `none` takes the version-less branch, and no other name may."""
+        none_branch, named_branch = SCHEMA["properties"]["scheme"]["oneOf"]
+        self.assertEqual("none", none_branch["properties"]["name"]["const"])
+        self.assertEqual(["version"], none_branch["not"]["required"])
+        self.assertEqual({"const": "none"}, named_branch["properties"]["name"]["not"])
+
+
 if __name__ == "__main__":
     unittest.main()

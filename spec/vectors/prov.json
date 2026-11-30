@@ -273,10 +273,8 @@
         "recipe": {
           "kind": "build",
           "source": {
-            "ref": {
-              "uri": "https://github.com/cazucito/variorum",
-              "commit": "0000000000000000000000000000000000000000"
-            }
+            "ref": "https://github.com/cazucito/variorum",
+            "commit": "0000000000000000000000000000000000000000"
           },
           "tool": {
             "name": "printf",

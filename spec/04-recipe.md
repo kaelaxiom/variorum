@@ -19,7 +19,7 @@ How the artifact was produced.
 
 **REC-3.** When `kind` is `build`, the recipe MUST identify the source and the toolchain.
 
-**REC-4.** `recipe.source` MUST be an object carrying either `digest` (a Variorum id or a `sha256:` digest of the source archive) or `ref` (a repository URI plus commit).
+**REC-4.** `recipe.source` MUST be an object carrying either `digest` (a Variorum id or a `sha256:` digest of the source archive) or `ref` (a repository URI) — with `commit` as an optional sibling member, not a member inside `ref`.
 
 **REC-5.** `recipe.tool` SHOULD identify each tool in the chain by `name` and `version`.
 

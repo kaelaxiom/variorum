@@ -712,3 +712,37 @@ Audit the counts this repository states about its own vector suite — the pendi
 
 - Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+---
+
+# SESSION — 2026-11-30
+
+## Objective
+
+Finish the work the previous run left uncommitted — the published JSON Schema measured against the vector suite (`CON-30`) — verify it end to end, and close it with the README, the state files, a commit and a push.
+
+## Done
+
+- **Re-verified before touching anything:** the tree held the schema assertions, `CON-30`, ADR-0021, `tests/test_schema_vectors.py`, `SchemaPatternTests` and the `schema` CI job, all uncommitted. 217 tests passed with `jsonschema` and without it (5 skipped), `conform --coverage` 229/229, seven examples valid.
+- **Two numbers in ADR-0021 were wrong and were measured, not kept.** "Four of the 152 record rules are decided halfway … and thirteen are not decided at all" named the right sets and the wrong denominator: the 152 includes rules no reject vector cites. Measured over the 226 record vectors, 85 record rules are cited by a reject vector — 68 complete, four halfway (`ID-4`, `REC-6`, `REC-19`, `SWH-2`), thirteen not at all. `CON-5`/`CON-6` constrain records but live in §7.3, outside `spec_rule_ids`' record families; the ADR now says so.
+- **`SCHEMA_ENFORCED` stayed at 68.** Declaring `CON-5`/`CON-6` was tried and failed `test_every_declared_rule_exists_in_the_spec`; widening `spec_rule_ids` to count §7.3 would change the coverage contract and every count in the repository, so the attempt was reverted and the reason written down.
+- **The README bullet the CHANGELOG already claimed** ("the schema is part of the contract and is tested against the same suite in CI") now exists in the Conformance list; until this session the CHANGELOG described a README that did not have it.
+- **Four schema mutations proved the new tests bite:** `tool` dropped from a `build` recipe (`REC-3`), `created`'s offset pattern removed (`CORE-5`), `recipe.inputs[].ref` unconstrained (`REC-15`), the `SEM-2` block deleted. Each failed; the schema was restored byte for byte and the unmutated run passed.
+- STATE, HANDOFF, SESSION and MEMORY updated; CHANGELOG's 68/85 split written where the declaration lives.
+
+## Verified
+
+- 217 unit tests OK with `jsonschema` (no skips) and OK without it (5 skipped, 212 run).
+- `conform --coverage` 229/229 PASS; 109/152 rules referenced, 43 exempt, 0 uncovered.
+- Seven examples validate; four schema mutations failed and the restored schema passed.
+
+## Decisions
+
+- **A declaration is only as true as its denominator.** The ADR's halfway/undecided split was right; the total it was divided by was not. Counting the rules a reject vector actually cites (85) reconciled 68 + 4 + 13, which the "152" could not.
+- **The schema's declaration does not grow to look complete.** `CON-5`/`CON-6` are asserted by the schema and exercised by vectors, but they are conformance-section rules; counting them would redefine the coverage contract, which needs an ADR, not a patch.
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- `CON-5`/`CON-6` sit outside the coverage contract's 152 by design; if a future session wants them counted, it is an ADR.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.

@@ -1,6 +1,25 @@
 # HANDOFF
 
-## Last session — 2026-11-29 (third run: the counts the documents state about the suite)
+## Last session — 2026-11-30 (the schema, measured against the suite)
+
+**Did:** committed the work the previous run left uncommitted — the published JSON Schema had never been run against a record — after correcting two numbers in the ADR that the previous run had written from memory, and closing the README bullet the CHANGELOG already claimed.
+
+- **What the previous run found, now shipped.** `CON-30` in §7.4 (the schema MUST accept every conformant record), ADR-0021, `tests/test_schema_vectors.py` (five tests, `SCHEMA_ENFORCED`), `SchemaPatternTests` (three tests), the `schema` CI job, and the schema assertions the measurement demanded: the timestamp pattern at all three timestamp members (`CORE-5`, `CORE-6`, `STA-5` — `format` is an annotation in 2020-12), `tool` required for a `build` recipe (`REC-3`), a visible character in `promptField` (`REC-24`), the tool's two `REC-15` patterns on `recipe.inputs[].ref`, `none` excluded from the versioned scheme branch (`SCH-3`), and `if`/`then` blocks for `CON-6`, `SEM-2` and `SEM-4`. `REC-4` was sharpened: `ref` is the URI and `commit` its sibling; the `prov` vector that had invented a third shape was corrected.
+- **Two numbers in ADR-0021 were wrong, and were measured rather than kept.** The ADR said "four of the 152 record rules are decided halfway … and thirteen are not decided at all" — the two sets are right, the denominator is not: the coverage contract's 152 includes rules no reject vector cites. Measured over the 226 record vectors: 85 record rules are cited by a reject vector, of which 68 are complete, four halfway (`ID-4`, `REC-6`, `REC-19`, `SWH-2`) and thirteen not at all. `CON-5` and `CON-6` constrain records but live in §7.3, outside `spec_rule_ids`' record families, so the schema asserts them and they stay outside the 152; the ADR now says so.
+- **`SCHEMA_ENFORCED` stayed at 68 deliberately.** Adding `CON-5`/`CON-6` was tried, failed `test_every_declared_rule_exists_in_the_spec` (they are not record-family rules), and was reverted: widening `spec_rule_ids` to include §7.3 would change the coverage contract and every count in the repository, which is a normative change, not a cleanup.
+- **The README bullet the CHANGELOG claimed** ("the Conformance list says the schema is part of the contract and is tested against the same suite in CI") now exists; the claim was true of the CHANGELOG and false of the README until this session.
+- **Four schema mutations were applied by hand and each failed the tests:** `tool` dropped from a `build` recipe, `created`'s offset pattern removed, `recipe.inputs[].ref` unconstrained, and the `SEM-2` block deleted. The file was restored byte for byte and the unmutated run passed.
+
+**Verified:** 217 unit tests OK with `jsonschema` (no skips) and OK without it (5 skipped, 212 run); `conform --coverage` 229/229 PASS (109/152 referenced, 43 exempt, 0 uncovered); all seven examples validate; the four schema mutations each failed and the restored schema passed.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **Every bridge this repository planned is written.** The only documented deferral left is `extensions["variorum:semver"].tag`, which holds one tag per record; adding an array later is a compatible bridge revision but needs an ADR.
+- **`CON-5`/`CON-6` live in §7.3 but constrain records.** They are outside the coverage contract's 152 because `spec_rule_ids` scans the record families only. If a future session wants them counted, that is an ADR and a re-derivation of every coverage number — not a quiet edit.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-11-29 (third run: the counts the documents state about the suite)
 
 **Did:** measured every sentence in this repository that describes how many vectors a group holds, found eleven written from memory, and moved the absolute size into one table a test recomputes.
 

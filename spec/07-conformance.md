@@ -83,6 +83,12 @@ An extension bridge contributes vectors of its own. They live in the same suite 
 
 **CON-28.** A vector MAY carry `bridge`, naming the extension bridge it exercises. Its value MUST equal the extension key the bridge defines — for example `variorum:semver` or `variorum:c2pa`. A bridge vector carries a `class` like any other, and is obligatory only for implementations that claim that bridge (`CON-9`).
 
+The suite exercises the reference implementation. The repository also publishes [`schema/variorum.schema.json`](../schema/variorum.schema.json), the same contract rendered as JSON Schema 2020-12, and the two renderings must not disagree about which records are admissible.
+
+**CON-30.** The JSON Schema published with a record format version MUST accept every record that conforms to that version. A record the schema rejects is a defect in the schema, not in the record.
+
+The converse is not a rule and cannot be. A JSON Schema cannot recompute a digest (`ID-3`), compare two members of one record (`STA-7`), or parse a foreign grammar such as SemVer's (`SEM-3`), so the schema encodes the structural rules and leaves the rest to an implementation: a record that passes the schema has not thereby been shown to conform, and a consumer that needs a verdict runs the suite. `tests/test_schema_vectors.py` measures both halves — it applies the schema to every accept vector and every shipped example, and it declares, in `SCHEMA_ENFORCED`, each rule the schema decides completely, which a reject vector then proves.
+
 ## 7.5 Running the suite
 
 ```
