@@ -49,7 +49,7 @@ Four shapes were on the table:
 
 ## Consequences
 
-- `spec/90-extensions/spdx.md` defines `SPDX-1`…`SPDX-8`; `spec/vectors/spdx.json` holds the vectors, each marked `"bridge": "variorum:spdx"` (`CON-28`), plus an accept vector without the claim and one with no `element`.
+- `spec/90-extensions/spdx.md` defines `SPDX-1`…`SPDX-8`; `spec/vectors/spdx.json` holds the 17 bridge vectors this decision added, each marked `"bridge": "variorum:spdx"` (`CON-28`) — among them the document-only claim that carries no `element` — plus one unclaimed control.
 - `spec/vectors/fixtures/hello.spdx.json` is a real SPDX 2.3.1 document for the existing `hello.txt` fixture, with its namespace as the claim's `document`. `tests/test_validate.py` recomputes its file checksums and rebuilds its verification code with the §7.9 algorithm, so neither the document nor the spec's table can drift silently.
 - Reference tool 0.6.0 validates `SPDX-1`…`SPDX-6`. `schema/variorum.schema.json` types the claim with the same patterns, so a standard JSON Schema validator and the reference CLI agree on the same vectors.
 - A 3.0 bridge is a revision with its own ADR: it needs `namespaceMap`, `spdxId` as an IRI, and `IntegrityMethod`, and none of those fit the 2.3 claim shape.

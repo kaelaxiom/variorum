@@ -36,7 +36,7 @@ Options (1) and (2) fail on top of that. Absorption re-specifies a signed format
 
 ## Consequences
 
-- `spec/90-extensions/c2pa.md` defines `C2P-1`…`C2P-8`; `spec/vectors/c2pa.json` holds 19 vectors, each marked `"bridge": "variorum:c2pa"` (`CON-28`). `C2P-7` and `C2P-8` are exemptions with reasons: both are obligations on consumers who hold both documents.
+- `spec/90-extensions/c2pa.md` defines `C2P-1`…`C2P-8`; `spec/vectors/c2pa.json` holds the 16 bridge vectors this decision added, each marked `"bridge": "variorum:c2pa"` (`CON-28`), plus one unclaimed control. `C2P-7` and `C2P-8` are exemptions with reasons: both are obligations on consumers who hold both documents.
 - Reference tool 0.4.0 validates `C2P-1`…`C2P-6`. `schema/variorum.schema.json` types the claim (`additionalProperties: false`, `location` enum, conditional `uri`), so a schema validator and the reference CLI agree on the same vectors.
 - An explicit JSON `null` under the claim key is a rejected claim (`C2P-1`), not an absent one: the record wrote the key. The schema already types the claim as an object; the tool now agrees with it.
 - A record without the claim is unaffected, even when its artifact carries a manifest: silence is not a denial (`90.9`).

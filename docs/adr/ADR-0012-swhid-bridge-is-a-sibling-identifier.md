@@ -34,7 +34,7 @@ Option (1) fails on arithmetic and on schema. Even in the friendliest case (`cnt
 
 ## Consequences
 
-- `spec/90-extensions/swhid.md` defines `SWH-1`…`SWH-8`; `spec/vectors/swhid.json` holds the vectors, each marked `"bridge": "variorum:swhid"` (`CON-28`). `SWH-7` and `SWH-8` are exemptions with reasons: both bind a consumer that holds the artifact or the archive.
+- `spec/90-extensions/swhid.md` defines `SWH-1`…`SWH-8`; `spec/vectors/swhid.json` holds the 31 bridge vectors this decision added, each marked `"bridge": "variorum:swhid"` (`CON-28`), plus one unclaimed control. `SWH-7` and `SWH-8` are exemptions with reasons: both bind a consumer that holds the artifact or the archive.
 - Reference tool 0.5.0 validates `SWH-1`…`SWH-6`. `schema/variorum.schema.json` types the claim, so a standard JSON Schema validator and the reference CLI agree on the same vectors.
 - A reader with the artifact can verify a `cnt` SWHID locally — `git hash-object <file>` prints the same hexadecimal digits — and cannot verify `dir`, `rev`, `rel` or `snp` without the archive. The bridge says so instead of implying a verification it cannot offer.
 - A record without the claim is unaffected, even when its artifact is archived: silence is not a denial (`90.10`).

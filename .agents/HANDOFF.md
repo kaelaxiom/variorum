@@ -1,6 +1,25 @@
 # HANDOFF
 
-## Last session — 2026-11-29 (second run: the bridge committed, and the edition list measured)
+## Last session — 2026-11-29 (third run: the counts the documents state about the suite)
+
+**Did:** measured every sentence in this repository that describes how many vectors a group holds, found eleven written from memory, and moved the absolute size into one table a test recomputes.
+
+- **The defect.** Six changelog entries and five ADR consequences described a bridge group's vectors. `spec/vectors/c2pa.json` was recorded as 19 in the changelog entry and in ADR-0011, at a commit that created the file with 17 — and that file has one commit, so 19 was never true. Five changelog entries and five ADR bullets said every vector of a bridge group carried `"bridge": "<key>"`, while each of the six groups carries one unclaimed control: "18, each marked, plus one accept without the claim" is arithmetically impossible, so the sentence contradicted itself and nothing read either number.
+- **Measured, not remembered.** `git show <creating commit>:spec/vectors/<group>.json` for the six bridge groups: c2pa 17 (16 marked + 1 control), semver 18 at introduction (17 + 1; a second commit added the nineteenth), spdx 18 (17 + 1), swhid 32 (31 + 1), prov 12 (11 + 1), cyclonedx 18 (17 + 1). `ast` over `tests/test_validate.py` for the class counts: `CheckCyclonedxTests` has 23 methods, and the class in commit `366a1ed` already had 23 — the changelog's "22" was wrong at birth.
+- **The rule, now written where a contributor will read it** (`spec/vectors/README.md`): prose may state how many vectors a decision *added*, because a delta never goes stale; a group's present size is written in the Layout table's new `Vectors` column, which `tests/test_docs.py::VectorCountClaimTests` recomputes from the files and reconciles with the total `README.md` states. "Adding a vector" gained the step that keeps the column and the total in step.
+- **Eleven sentences rewritten** to "adds N vectors, M of them carrying `"bridge": "…"` (`CON-28`) and the last the unclaimed control", each naming what the file proves. Semver's says 18 when the bridge landed and 19 today, attributing the nineteenth to the `SEM-1` vector recorded under Fixed. ADR-0011's 19 is gone; ADR-0013's contradictory "each marked … plus an accept with no `element`" became "among them the document-only claim".
+- **`VectorCountClaimTests`, four tests:** the table lists every group file and no file it lacks; every row equals its file's count; the table adds up to `README.md`'s 229 in fourteen groups; every bridge group carries exactly one unclaimed accept control. The first three were mutated by hand — a wrong row, a wrong total, a dropped row — and each failed with the number named.
+- **No vector, rule, schema or tool changed.** The suite is still 229 in fourteen groups; coverage 109/152; tool 0.13.0.
+
+**Verified:** 209 unit tests OK (was 205); `conform --coverage` 229/229 PASS (109/152 referenced, 43 exempt, 0 uncovered); the seven examples validate; `check-cyclonedx` unchanged.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **Every bridge this repository planned is written.** The only documented deferral left is `extensions["variorum:semver"].tag`, which holds one tag per record; adding an array later is a compatible bridge revision but needs an ADR.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-11-29 (second run: the bridge committed, and the edition list measured)
 
 **Did:** committed and pushed the CycloneDX bridge the previous run left green but uncommitted, after re-verifying it, and replaced §90.7's enumeration of the 1.6/1.7 differences with the inventory a mechanical walk of both schemas produced.
 

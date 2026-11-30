@@ -41,7 +41,7 @@ Four shapes were on the table:
 
 ## Consequences
 
-- `spec/90-extensions/prov.md` defines `PROV-1`…`PROV-6`; `spec/vectors/prov.json` holds the vectors, each marked `"bridge": "variorum:prov"` (`CON-28`), including an accept vector without the claim and one whose `scheme.name` is a word PROV uses.
+- `spec/90-extensions/prov.md` defines `PROV-1`…`PROV-6`; `spec/vectors/prov.json` holds the 11 bridge vectors this decision added, each marked `"bridge": "variorum:prov"` (`CON-28`), plus an unclaimed control whose `scheme.name` is a word PROV uses.
 - `PROV-4`…`PROV-6` are exempted in `spec/vectors/exemptions.json`: no record decides what a consumer concludes from a graph it does not contain.
 - Reference tool 0.7.0 validates `PROV-1`…`PROV-3`; `schema/variorum.schema.json` types the claim as a closed object with `version` fixed to `"2013"`.
 - The bridge has no fixture and no foreign document to parse: the projection is made of the record's own members, so every vector needs only a record, and no unit test has to recompute a foreign hash.

@@ -10,24 +10,26 @@ python3 tools/variorum.py conform --coverage
 
 ## Layout
 
-| File | Group | Rules |
-|---|---|---|
-| `core.json` | record shape, version, timestamps, extensions | CORE-1…CORE-10 |
-| `identity.json` | digest, identifier, producer | ID-1…ID-12 |
-| `scheme.json` | scheme name, version, authority, sequence | SCH-1…SCH-10 |
-| `lineage.json` | parents, relations, acyclicity | LIN-1…LIN-8 |
-| `recipe.json` | manual, build, generative, hybrid | REC-1…REC-19, REC-22…REC-24 |
-| `state.json` | lifecycle values and transitions | STA-1…STA-12 |
-| `attestation.json` | signature shape, canonical bytes | ATT-1…ATT-7 |
-| `conformance.json` | the declaration itself | CON-5, CON-6, CORE-7 |
-| `semver.json` | the SemVer bridge, opt-in per record | SEM-1…SEM-5, SEM-7 |
-| `c2pa.json` | the C2PA bridge, opt-in per record | C2P-1…C2P-6 |
-| `swhid.json` | the SWHID bridge, opt-in per record | SWH-1…SWH-6 |
-| `spdx.json` | the SPDX bridge, opt-in per record | SPDX-1…SPDX-6 |
-| `prov.json` | the PROV bridge, opt-in per record | PROV-1…PROV-3 |
-| `cyclonedx.json` | the CycloneDX bridge, opt-in per record | CYC-1…CYC-7 |
-| `exemptions.json` | rules no record can decide, with reasons | — |
-| `fixtures/` | real bytes for the digest rules | — |
+| File | Group | Rules | Vectors |
+|---|---|---|---|
+| `core.json` | record shape, version, timestamps, extensions | CORE-1…CORE-10 | 9 |
+| `identity.json` | digest, identifier, producer | ID-1…ID-12 | 13 |
+| `scheme.json` | scheme name, version, authority, sequence | SCH-1…SCH-10 | 12 |
+| `lineage.json` | parents, relations, acyclicity | LIN-1…LIN-8 | 11 |
+| `recipe.json` | manual, build, generative, hybrid | REC-1…REC-19, REC-22…REC-24 | 28 |
+| `state.json` | lifecycle values and transitions | STA-1…STA-12 | 23 |
+| `attestation.json` | signature shape, canonical bytes | ATT-1…ATT-7 | 10 |
+| `conformance.json` | the declaration itself | CON-5, CON-6, CORE-7 | 7 |
+| `semver.json` | the SemVer bridge, opt-in per record | SEM-1…SEM-5, SEM-7 | 19 |
+| `c2pa.json` | the C2PA bridge, opt-in per record | C2P-1…C2P-6 | 17 |
+| `swhid.json` | the SWHID bridge, opt-in per record | SWH-1…SWH-6 | 32 |
+| `spdx.json` | the SPDX bridge, opt-in per record | SPDX-1…SPDX-6 | 18 |
+| `prov.json` | the PROV bridge, opt-in per record | PROV-1…PROV-3 | 12 |
+| `cyclonedx.json` | the CycloneDX bridge, opt-in per record | CYC-1…CYC-7 | 18 |
+| `exemptions.json` | rules no record can decide, with reasons | — | — |
+| `fixtures/` | real bytes for the digest rules | — | — |
+
+**The `Vectors` column is the only place this repository writes a group's current size.** It is recomputed from the files by `tests/test_docs.py::VectorCountClaimTests`, which fails when a row and its file disagree, and it must add up to the suite total [`README.md`](../../README.md) states. A changelog entry or an ADR may say how many vectors a decision *added*, because a delta never goes stale; a present-tense count of a file that keeps growing is either this table or a claim nothing checks — and this repository has now written that claim wrong in six changelog entries and five ADRs.
 
 ## Anatomy of a vector
 
@@ -58,5 +60,6 @@ python3 tools/variorum.py conform --coverage
 2. Name it `<group>/<what-it-proves>`, in the present tense.
 3. Run `python3 tools/variorum.py conform --coverage`. A new rule with no vector and no exemption fails the run.
 4. If the rule genuinely cannot be decided from a record, add it to `exemptions.json` with a reason that says why (CON-25).
+5. Update the file's `Vectors` count in the Layout table, and the suite total in [`README.md`](../../README.md) when the group count or the total changes. `VectorCountClaimTests` fails until the table, the files and the total agree.
 
 Never write a digest by hand: create the fixture, run `python3 tools/variorum.py digest <file>`, and paste the output. The `fixture: true` check recomputes it on every run, so a stale digest fails as a suite error instead of quietly passing.

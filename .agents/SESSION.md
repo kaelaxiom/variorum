@@ -678,3 +678,37 @@ Commit the CycloneDX bridge the previous run left green but uncommitted, after r
 
 - Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+---
+
+# SESSION — 2026-11-29 (third run): the counts the documents state about the suite
+
+## Objective
+
+Audit the counts this repository states about its own vector suite — the pending item the previous run left detected but unfixed — and make the ones a test can read impossible to get wrong again.
+
+## Done
+
+- **Eleven sentences, every one wrong in at least one number.** Six changelog entries and five ADR consequences described a bridge group's vectors. `spec/vectors/c2pa.json` was recorded as 19 in the changelog and in ADR-0011; `git log --diff-filter=A` shows one commit for that file and `git show` it with 17 vectors, so 19 was never true. Ten of the sentences said "each marked" beside a total, and each of the six bridge groups carries one unclaimed control — "18, each marked, plus one accept without the claim" cannot describe 18 vectors.
+- **Measured instead of recalled.** The six groups at their creating commits: c2pa 17 (16 + 1), semver 18 at introduction (17 + 1; the `SEM-1` vector later made 19), spdx 18 (17 + 1), swhid 32 (31 + 1), prov 12 (11 + 1), cyclonedx 18 (17 + 1). `ast` over `tests/test_validate.py`: `CheckCyclonedxTests` has 23 methods and had 23 in `366a1ed` — the changelog's "22" was wrong at birth.
+- **A rule with a home.** `spec/vectors/README.md`'s Layout table gains a `Vectors` column; the page states that prose may carry a delta ("adds 18 vectors") because a delta never goes stale, while a group's present size lives in that column and is checked. "Adding a vector" gains the step that keeps the column, the files and the total in step.
+- **The eleven sentences rewritten**, each keeping its enumeration and naming what the file proves; semver's dates its numbers (18 then, 19 today, attributing the nineteenth), ADR-0011's 19 is gone, and ADR-0013's contradictory "each marked … plus an accept with no `element`" became "among them the document-only claim".
+- **`VectorCountClaimTests`** (four tests in `tests/test_docs.py`): the table covers every group file and nothing else, every row equals its file, the table sums to `README.md`'s 229 in fourteen groups, and every bridge group carries exactly one unclaimed accept control.
+- **The tests were mutated to prove they bite:** a wrong row, a wrong total and a dropped row each failed the corresponding test, and the files were restored byte for byte.
+
+## Verified
+
+- 209 unit tests OK (was 205).
+- `conform --coverage` 229/229 PASS; 109/152 rules referenced, 43 exempt, 0 uncovered.
+- Seven examples validate; `check-cyclonedx` unaffected.
+- No vector, rule, schema, tool or example changed.
+
+## Decisions
+
+- **A present-tense count of a growing file is a claim nothing checks; a delta is not.** The repository already knew this for lists (§90.7, twice) and had not applied it to numbers about its own suite.
+- **The table is the single source, so the test has one thing to read.** Scattering "N of them marked" through eleven paragraphs would have left eleven claims with the same half-life and no denominator.
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.

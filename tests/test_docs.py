@@ -137,5 +137,87 @@ class StateVocabularyTests(unittest.TestCase):
         )
 
 
+class VectorCountClaimTests(unittest.TestCase):
+    """A count of a thing that keeps growing is a claim with a half-life.
+
+    Six changelog entries and five ADRs described a vector group's size, and
+    the sentences were written from memory: `spec/vectors/c2pa.json` was
+    recorded as 19 vectors at a commit that added 17, and five documents said
+    every vector of a bridge group was marked `"bridge"` when each group also
+    carries an unclaimed control. None of it was checkable, so nothing failed.
+
+    The rule this test enforces: a document may state how many vectors a
+    decision *added* — a delta never goes stale — but a group's current size is
+    written in exactly one place, the Layout table of `spec/vectors/README.md`,
+    and that table is recomputed here from the files and reconciled against the
+    suite total `README.md` states.
+    """
+
+    GROUPS = ROOT / "spec" / "vectors"
+    TABLE_ROW = re.compile(r"^\| `([a-z0-9]+)\.json` \| ([^|]+) \| ([^|]+) \| (\d+) \|$", re.MULTILINE)
+    README_TOTAL = re.compile(r"(\d+) accept/reject/graph/canonicalisation vectors in (\w+) groups")
+    NUMBER_WORDS = {
+        "eight": 8,
+        "nine": 9,
+        "ten": 10,
+        "eleven": 11,
+        "twelve": 12,
+        "thirteen": 13,
+        "fourteen": 14,
+        "fifteen": 15,
+        "sixteen": 16,
+    }
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.files = {}
+        for path in sorted(cls.GROUPS.glob("*.json")):
+            if path.name == "exemptions.json":
+                continue
+            cls.files[path.stem] = json.loads(path.read_text(encoding="utf-8"))
+        rows = cls.TABLE_ROW.finditer((cls.GROUPS / "README.md").read_text(encoding="utf-8"))
+        cls.table = {row.group(1): int(row.group(4)) for row in rows}
+
+    def test_the_layout_table_lists_every_group_and_no_file_it_lacks(self) -> None:
+        self.assertEqual(
+            set(self.files),
+            set(self.table),
+            "a group file has no row in spec/vectors/README.md, or a row names a file that is not there",
+        )
+
+    def test_every_layout_row_states_the_files_size(self) -> None:
+        for group, count in self.table.items():
+            with self.subTest(group=group):
+                self.assertEqual(
+                    len(self.files[group]["vectors"]),
+                    count,
+                    f"spec/vectors/README.md says {count} vectors for {group}.json",
+                )
+
+    def test_the_table_adds_up_to_the_total_the_readme_states(self) -> None:
+        match = self.README_TOTAL.search((ROOT / "README.md").read_text(encoding="utf-8"))
+        if match is None:
+            self.fail("README.md no longer states a vector total this test can read")
+        total, groups = int(match.group(1)), self.NUMBER_WORDS[match.group(2).lower()]
+        self.assertEqual(sum(self.table.values()), total, "the Layout table and README.md disagree")
+        self.assertEqual(len(self.files), groups, "README.md states the wrong number of groups")
+
+    def test_each_bridge_group_carries_one_unclaimed_control(self) -> None:
+        """The sentence every document now writes: every bridge vector carries the key, and one does not."""
+        for group, document in self.files.items():
+            keys = {entry.get("bridge") for entry in document["vectors"]}
+            if None not in keys or len(keys) != 2:
+                continue
+            with self.subTest(group=group):
+                unclaimed = [entry for entry in document["vectors"] if "bridge" not in entry]
+                self.assertEqual(1, len(unclaimed), f"{group}.json has more than one unclaimed vector")
+                self.assertIn(
+                    "claim",
+                    unclaimed[0]["name"],
+                    "the unclaimed vector should be the control that proves a record without the claim is unaffected",
+                )
+                self.assertTrue(unclaimed[0]["expect"].get("valid"), "the unclaimed control must be an accept")
+
+
 if __name__ == "__main__":
     unittest.main()
