@@ -121,6 +121,30 @@
       "rules": ["SCH-8"],
       "patch": { "scheme": { "name": "custom", "version": "v1", "sequence": 0 } },
       "expect": { "valid": true }
+    },
+    {
+      "name": "scheme/authority-must-not-be-null",
+      "class": "core",
+      "description": "SCH-4 shapes the member when present; null is not an absolute URI identifying the scheme.",
+      "rules": ["SCH-4"],
+      "patch": { "scheme": { "name": "semver", "version": "1.4.2", "authority": null } },
+      "expect": { "valid": false, "rules": ["SCH-4"] }
+    },
+    {
+      "name": "scheme/sequence-must-not-be-null",
+      "class": "core",
+      "description": "SCH-8 defines the optional sequence as a non-negative integer; a null orders nothing.",
+      "rules": ["SCH-8"],
+      "patch": { "scheme": { "name": "custom", "version": "v1", "sequence": null } },
+      "expect": { "valid": false, "rules": ["SCH-8"] }
+    },
+    {
+      "name": "scheme/none-version-must-not-be-null",
+      "class": "core",
+      "description": "SCH-3 forbids the member when the scheme is 'none': a null writes the member, which is not the absence the rule asks for.",
+      "rules": ["SCH-3"],
+      "patch": { "scheme": { "name": "none", "version": null } },
+      "expect": { "valid": false, "rules": ["SCH-3"] }
     }
   ]
 }

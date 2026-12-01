@@ -152,6 +152,52 @@
         }
       },
       "expect": { "valid": true }
+    },
+    {
+      "name": "identity/producer-must-not-be-null",
+      "class": "core",
+      "description": "ID-10 shapes the member when present; a key written as null is a producer with no name, not a record without a producer.",
+      "rules": ["ID-10"],
+      "patch": { "producer": null },
+      "expect": { "valid": false, "rules": ["ID-10"] }
+    },
+    {
+      "name": "identity/size-must-not-be-null",
+      "class": "core",
+      "description": "A size that is present and null is not the exact length in bytes (ID-4); omitting the member is the only way to say nothing about the size.",
+      "rules": ["ID-4"],
+      "patch": {
+        "artifact": {
+          "digest": "sha256:a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f",
+          "mediaType": "text/plain",
+          "name": "hello.txt",
+          "size": null
+        }
+      },
+      "expect": { "valid": false, "rules": ["ID-4"] }
+    },
+    {
+      "name": "identity/media-type-must-not-be-null",
+      "class": "core",
+      "description": "ID-5 requires a present media type to follow the type/subtype syntax; null follows no syntax.",
+      "rules": ["ID-5"],
+      "patch": {
+        "artifact": {
+          "digest": "sha256:a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f",
+          "size": 111,
+          "name": "hello.txt",
+          "mediaType": null
+        }
+      },
+      "expect": { "valid": false, "rules": ["ID-5"] }
+    },
+    {
+      "name": "identity/producer-kind-must-not-be-null",
+      "class": "core",
+      "description": "ID-11 bounds producer.kind to three values when present; null is not one of them.",
+      "rules": ["ID-11"],
+      "patch": { "producer": { "name": "cazucito", "kind": null } },
+      "expect": { "valid": false, "rules": ["ID-11"] }
     }
   ]
 }

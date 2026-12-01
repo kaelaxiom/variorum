@@ -781,3 +781,37 @@ Commit the work the previous run left uncommitted — attestation performed by t
 - The five-member null audit (`lineage`, `recipe`, `state`, `producer`, `extensions`): same class as `ATT-1`, measured today, its own session.
 - `ATT-8`/`ATT-9` stay exempt from the suite; a vector kind with a test key and a verdict would be a suite revision.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+---
+
+# SESSION — 2026-12-01 (second run: the null audit closed, and the red that was a count)
+
+## Objective
+
+Finish what the previous run left: the working tree held fifteen new `null` reject vectors and a corrected tool, seven red tests with `jsonschema` installed, and no commit. Diagnose the red, complete every count and document, and close the audit with a commit and a push.
+
+## Done
+
+- **The seven red tests were not seven defects.** The handoff guessed `tests/test_schema_vectors.py`; measured, all seven were `subTest` failures of `VectorCountClaimTests.test_every_layout_row_states_the_files_size` in `tests/test_docs.py` — one per group that had grown (`core` 9→10, `identity` 13→17, `scheme` 12→15, `lineage` 11→12, `recipe` 28→32, `state` 23→24, `conformance` 7→8). `tests/test_schema_vectors.py` passed untouched.
+- **The table and the total were fixed from the files, not from the failure messages:** every row recomputed from its JSON, the sum 245, and `README.md`'s "230 … in fourteen groups" moved to 245.
+- **The decision the previous run took was undocumented.** Wrote `docs/adr/ADR-0024-a-member-written-as-null-is-present.md` — the audit, the four options, and why no rule id was added — and defined **Present** in `spec/00-overview.md` §4, because a reader implementing from the specification alone met the same question the tool had answered by accident.
+- **Two claims in the handoff were measured rather than inherited.** All fifteen new reject vectors are rejected by `jsonschema` 4.26 as well as by the tool (`type: object` never admitted `null`), so the schema was right and the tool was the only rendering that disagreed. And the traceback count: sixteen malformed shapes run against `git show HEAD:tools/variorum.py` and against the working tree — 13 ended in `TypeError: unhashable type` before, 0 after. The handoff said "14"; the measured number is 13 of that sixteen.
+- CHANGELOG (three `Added`, two `Changed`), STATE, HANDOFF, SESSION and MEMORY updated; commit and push.
+
+## Verified
+
+- 276 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (5 schema tests skip, 271 run).
+- `conform --coverage --verbose` 245/245 PASS; 109/152 rules referenced, 43 exempt, 0 uncovered; profile 188 + 13 + 33 + 11 = 245, and 78 run + 167 skipped under `core`-and-no-bridge.
+- Seven examples validate; all fifteen new vectors draw exactly the single rule each expects, from both implementations.
+
+## Decisions
+
+- **Presence is the key, not the value.** `if name not in record` is the only silence; a written `null` is a member with no value and its own rule says what that is (ADR-0024). The published schema had always read it that way.
+- **No new rule id.** The reading is common to rules that already exist; a new `CORE-` rule would have moved the coverage contract's denominator for a clarification.
+- **One defect, one rule.** `CON-6` does not report a present-but-malformed member a second time; the member's own rule (`LIN-1`, `REC-1`, `ATT-1`) already names it.
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9` stay exempt from the suite; a vector kind with a test key and a verdict would be a suite revision.

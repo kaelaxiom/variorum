@@ -45,10 +45,10 @@ import sys
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.14.0"
+TOOL_VERSION = "0.15.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -269,6 +269,17 @@ def is_timestamp(value: Any) -> bool:
     return isinstance(value, str) and bool(TIMESTAMP_PATTERN.match(value))
 
 
+def in_vocabulary(value: Any, vocabulary: Collection[str]) -> TypeGuard[str]:
+    """True when ``value`` is a string the vocabulary contains.
+
+    The type test is not decoration. A record is arbitrary JSON, and a
+    membership test against a set raises ``TypeError`` for an array or an
+    object; a validator answers a malformed value with a finding about the
+    value, never with a traceback (MEMORY, 2026-12-01).
+    """
+    return isinstance(value, str) and value in vocabulary
+
+
 def now_timestamp() -> str:
     """Current local time as an RFC 3339 timestamp with offset."""
     return datetime.now().astimezone().isoformat(timespec="seconds")
@@ -306,12 +317,17 @@ def validate_identity(record: dict[str, Any], report: Report, artifact: Path | N
         report.add("ID-2", "'artifact.digest' must match sha256:<64 lowercase hex>")
         digest = None
 
+    # "when present" rules are triggered by the key, not by a value that
+    # happens to be non-null: an explicit null is a member with no value, and
+    # every one of these rules says what the member MUST be when it is written
+    # (ID-4, ID-5, ID-10). `.get()` answers the same for "absent" and "null".
     size = artifact_member.get("size")
-    if size is not None and (not isinstance(size, int) or isinstance(size, bool) or size < 0):
+    if "size" in artifact_member and (not isinstance(size, int) or isinstance(size, bool) or size < 0):
         report.add("ID-4", "'artifact.size' must be a non-negative integer")
+        size = None  # an unusable size cannot be compared with the bytes below
 
     media_type = artifact_member.get("mediaType")
-    if media_type is not None and (
+    if "mediaType" in artifact_member and (
         not isinstance(media_type, str) or not MEDIA_TYPE_PATTERN.match(media_type)
     ):
         report.add("ID-5", "'artifact.mediaType' must follow the type/subtype syntax of RFC 2046")
@@ -322,9 +338,8 @@ def validate_identity(record: dict[str, Any], report: Report, artifact: Path | N
     elif digest and record_id != record_id_for(digest):
         report.add("ID-8", f"'id' must equal urn:variorum:<digest> (expected {record_id_for(digest)})")
 
-    producer = record.get("producer")
-    if producer is not None:
-        validate_actor(producer, report, "producer")
+    if "producer" in record:
+        validate_actor(record["producer"], report, "producer")
 
     if artifact is not None and digest:
         actual = file_digest(artifact)
@@ -347,10 +362,9 @@ def validate_actor(
         return
     if not isinstance(actor.get("name"), str) or not actor["name"]:
         report.add(shape_rule, f"'{member}.name' must be a non-empty string")
-    kind = actor.get("kind")
-    if kind is not None and kind not in ACTOR_KINDS:
+    if "kind" in actor and not in_vocabulary(actor["kind"], ACTOR_KINDS):
         report.add(kind_rule, f"'{member}.kind' must be one of {sorted(ACTOR_KINDS)}")
-    if kind == "software":
+    if actor.get("kind") == "software":
         software = actor.get("software")
         if not isinstance(software, dict) or not isinstance(software.get("name"), str):
             report.warn("ID-12", f"'{member}.software' should identify the software by name")
@@ -370,18 +384,23 @@ def validate_scheme(record: dict[str, Any], report: Report) -> None:
 
     version = scheme.get("version")
     if name in SCHEMES_WITHOUT_VERSION:
-        if version is not None:
+        # SCH-3 forbids the member, not a non-null value: `"version": null` is
+        # the member written with no value, and the schema's `not: required`
+        # reads it the same way.
+        if "version" in scheme:
             report.add("SCH-3", "'scheme.version' must be absent when scheme.name is 'none'")
     elif version is None:
         report.add("SCH-3", "'scheme.version' must be present unless scheme.name is 'none'")
 
-    authority = scheme.get("authority")
-    if authority is not None and (not isinstance(authority, str) or not URI_PATTERN.match(authority)):
-        report.add("SCH-4", "'scheme.authority' must be an absolute URI")
+    if "authority" in scheme:
+        authority = scheme["authority"]
+        if not isinstance(authority, str) or not URI_PATTERN.match(authority):
+            report.add("SCH-4", "'scheme.authority' must be an absolute URI")
 
-    sequence = scheme.get("sequence")
-    if sequence is not None and (not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0):
-        report.add("SCH-8", "'scheme.sequence' must be a non-negative integer")
+    if "sequence" in scheme:
+        sequence = scheme["sequence"]
+        if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0:
+            report.add("SCH-8", "'scheme.sequence' must be a non-negative integer")
 
     if name not in RESERVED_SCHEMES and not name.startswith("x-"):
         report.warn("SCH-10", f"scheme name '{name}' is project-specific and should carry the 'x-' prefix")
@@ -389,9 +408,11 @@ def validate_scheme(record: dict[str, Any], report: Report) -> None:
 
 def validate_lineage(record: dict[str, Any], report: Report) -> None:
     """LIN-1..LIN-5."""
-    lineage = record.get("lineage")
-    if lineage is None:
+    # LIN-1 constrains `lineage` when present; a key written as null is present
+    # and is not an object. `if "lineage" not in record` is the only silence.
+    if "lineage" not in record:
         return
+    lineage = record["lineage"]
     if not isinstance(lineage, dict):
         report.add("LIN-1", "'lineage' must be an object")
         return
@@ -411,15 +432,17 @@ def validate_lineage(record: dict[str, Any], report: Report) -> None:
             report.add("LIN-3", f"parents[{index}].id must be a Variorum identifier")
         elif own_id and parent_id == own_id:
             report.add("LIN-5", f"parents[{index}].id must not equal the record's own id")
-        if parent.get("relation") not in RELATIONS:
+        if not in_vocabulary(parent.get("relation"), RELATIONS):
             report.add("LIN-4", f"parents[{index}].relation must be one of {sorted(RELATIONS)}")
 
 
 def validate_recipe(record: dict[str, Any], report: Report) -> None:
     """REC-1..REC-24 (the structural subset that can be checked statically)."""
-    recipe = record.get("recipe")
-    if recipe is None:
+    # REC-1 constrains the member when present; a key written as null is a
+    # recipe that is not an object, not the silence of a record without one.
+    if "recipe" not in record:
         return
+    recipe = record["recipe"]
     if not isinstance(recipe, dict):
         report.add("REC-1", "'recipe' must be an object")
         return
@@ -430,7 +453,7 @@ def validate_recipe(record: dict[str, Any], report: Report) -> None:
 def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> None:
     """Rules shared by a recipe and by each stage of a hybrid recipe (REC-19)."""
     kind = recipe.get("kind")
-    if kind not in RECIPE_KINDS:
+    if not in_vocabulary(kind, RECIPE_KINDS):
         report.add("REC-2", f"'{path}.kind' must be one of {sorted(RECIPE_KINDS)}")
         return
 
@@ -450,6 +473,13 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
                     report.add("REC-3", f"'{path}.tool[{index}]' must identify the tool by name")
                 elif not tool.get("version"):
                     report.warn("REC-5", f"'{path}.tool[{index}]' should identify the tool version")
+    elif "source" in recipe:
+        # REC-4 shapes `source` wherever it appears; only a build recipe is
+        # required to carry one (REC-3). A null source in a manual recipe is a
+        # member that carries neither ref nor digest, not an absent member.
+        source = recipe["source"]
+        if not isinstance(source, dict) or not (source.get("ref") or source.get("digest")):
+            report.add("REC-4", f"'{path}.source' must be an object carrying a 'ref' or a 'digest'")
 
     if kind == "generative":
         tool = recipe.get("tool")
@@ -469,7 +499,7 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
         else:
             for index, stage in enumerate(stages):
                 stage_path = f"{path}.stages[{index}]"
-                if not isinstance(stage, dict) or stage.get("kind") not in {"build", "generative"}:
+                if not isinstance(stage, dict) or not in_vocabulary(stage.get("kind"), ("build", "generative")):
                     report.add("REC-19", f"'{stage_path}.kind' must be 'build' or 'generative'")
                     continue
                 validate_recipe_body(stage, report, stage_path)
@@ -485,7 +515,7 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
             report.add("REC-24", f"'{path}.promptField' must not appear without '{path}.prompt'")
 
     inputs = recipe.get("inputs")
-    if inputs is not None:
+    if "inputs" in recipe:
         if not isinstance(inputs, list):
             report.add("REC-14", f"'{path}.inputs' must be an array")
         else:
@@ -496,7 +526,7 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
                     report.add("REC-15", f"'{path}.inputs[{index}].ref' must be a Variorum id or an absolute URI")
 
     determinism = recipe.get("determinism")
-    if determinism is not None and determinism not in DETERMINISM_GRADES:
+    if "determinism" in recipe and determinism not in DETERMINISM_GRADES:
         grades = ", ".join(DETERMINISM_GRADES[:-1]) + " or " + DETERMINISM_GRADES[-1]
         report.warn("REC-12", f"'{path}.determinism' should be one of {grades}")
     if determinism == "content":
@@ -509,22 +539,25 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
             )
 
     generated_at = recipe.get("generatedAt")
-    if generated_at is not None and not is_timestamp(generated_at):
+    if "generatedAt" in recipe and not is_timestamp(generated_at):
         report.add("CORE-6", f"'{path}.generatedAt' must be an RFC 3339 timestamp with an explicit offset")
 
 
 def validate_state(record: dict[str, Any], report: Report) -> None:
     """STA-2..STA-12."""
-    state = record.get("state")
-    if state is None:
+    # STA-1 constrains the member when present; `"state": null` is a lifecycle
+    # that is not an object, not a record without one (STA-15 is the silence).
+    if "state" not in record:
         return
+    state = record["state"]
     if not isinstance(state, dict):
         report.add("STA-1", "'state' must be an object")
         return
 
     current = state.get("current")
-    if current not in STATES:
+    if not in_vocabulary(current, STATES):
         report.add("STA-2", f"'state.current' must be one of {sorted(STATES)}")
+        current = None  # nothing below can compare a value that is not a state
 
     transitions = state.get("transitions")
     if not isinstance(transitions, list):
@@ -548,15 +581,15 @@ def validate_state(record: dict[str, Any], report: Report) -> None:
 
         source_state = transition.get("from")
         target_state = transition.get("to")
-        if index == 0 and source_state not in INITIAL_STATES:
+        if index == 0 and not in_vocabulary(source_state, INITIAL_STATES):
             report.add("STA-9", "the first transition must start from 'draft' or 'candidate'")
         if previous_to is not None and source_state != previous_to:
             report.add("STA-8", f"transitions[{index}] starts from '{source_state}' but the previous one ended in '{previous_to}'")
-        if source_state in STATES and target_state in STATES and target_state not in LEGAL_TRANSITIONS[source_state]:
+        if in_vocabulary(source_state, STATES) and in_vocabulary(target_state, STATES) and target_state not in LEGAL_TRANSITIONS[source_state]:
             report.add("STA-10", f"illegal transition {source_state} -> {target_state}")
         previous_to = target_state
 
-    if current in STATES:
+    if current is not None:
         if transitions:
             last_to = transitions[-1].get("to") if isinstance(transitions[-1], dict) else None
             if last_to != current:
@@ -591,7 +624,7 @@ def validate_attestation(record: dict[str, Any], report: Report) -> None:
             continue
         if "algorithm" not in entry or "signature" not in entry:
             report.add("ATT-2", f"attestation[{index}] must carry 'algorithm' and 'signature'")
-        if "algorithm" in entry and entry.get("algorithm") not in ALGORITHMS:
+        if "algorithm" in entry and not in_vocabulary(entry["algorithm"], ALGORITHMS):
             report.add("ATT-5", f"attestation[{index}].algorithm must be one of {sorted(ALGORITHMS)}")
         signature = entry.get("signature")
         if "signature" in entry and (not isinstance(signature, str) or not re.match(r"^[A-Za-z0-9_-]+$", signature)):
@@ -603,31 +636,41 @@ def validate_attestation(record: dict[str, Any], report: Report) -> None:
 
 def validate_declaration(record: dict[str, Any], report: Report) -> None:
     """CON-5, CON-6 and the CORE-7 recommendation about extensions["variorum:conformance"]."""
+    # CON-5 says "when present": a key written as null is a declaration that is
+    # not an array, not the silence of an undeclared record. Membership, not a
+    # defaulted lookup, is what tells the two apart (MEMORY, 2026-11-27).
     extensions = record.get("extensions")
-    declared = extensions.get("variorum:conformance") if isinstance(extensions, dict) else None
-
-    if declared is not None:
+    declared: list[str] | None = None
+    if isinstance(extensions, dict) and "variorum:conformance" in extensions:
+        declared = extensions["variorum:conformance"]
         if not isinstance(declared, list) or not all(isinstance(item, str) for item in declared):
             report.add("CON-5", "'variorum:conformance' must be an array of class names")
+            declared = None
         else:
             unknown = [item for item in declared if item not in CONFORMANCE_CLASSES]
             if unknown:
                 report.add("CON-5", f"unknown conformance class {unknown}; expected a subset of {sorted(CONFORMANCE_CLASSES)}")
             for class_name in declared:
-                if class_name in CONFORMANCE_CLASSES and class_name != "core" and record.get(class_name) is None:
+                # CON-6 is about a member that is not there at all. A member that
+                # is there and is not an object is the rule for that member's
+                # business (LIN-1, REC-1, ATT-1), and reporting both would name
+                # one defect twice.
+                if class_name in CONFORMANCE_CLASSES and class_name != "core" and class_name not in record:
                     report.add("CON-6", f"the record declares '{class_name}' but carries no '{class_name}' member")
 
-    declared_names = set(declared) if isinstance(declared, list) and all(isinstance(item, str) for item in declared) else set()
+    declared_names = set(declared) if declared is not None else set()
     for class_name in ("lineage", "recipe", "attestation"):
-        if record.get(class_name) is not None and class_name not in declared_names:
+        if class_name in record and class_name not in declared_names:
             report.warn("CORE-7", f"the record carries '{class_name}' but does not declare the '{class_name}' class")
 
 
 def validate_extensions(record: dict[str, Any], report: Report) -> None:
     """CORE-9..CORE-11."""
-    extensions = record.get("extensions")
-    if extensions is None:
+    # CORE-9 constrains the member when present; `"extensions": null` is a
+    # member that is not an object, not a record without extensions.
+    if "extensions" not in record:
         return
+    extensions = record["extensions"]
     if not isinstance(extensions, dict):
         report.add("CORE-9", "'extensions' must be an object")
         return
@@ -1980,12 +2023,12 @@ def load_vectors(directory: Path) -> tuple[list[Vector], list[Issue]]:
             seen_names.add(name)
 
             class_name = entry.get("class")
-            if class_name not in CONFORMANCE_CLASSES:
+            if not in_vocabulary(class_name, CONFORMANCE_CLASSES):
                 suite_errors.append(Issue("CON-15", f"{name}: 'class' must be one of {sorted(CONFORMANCE_CLASSES)}"))
                 continue
 
             kind = entry.get("kind", "record")
-            if kind not in VECTOR_KINDS:
+            if not in_vocabulary(kind, VECTOR_KINDS):
                 suite_errors.append(Issue("CON-22", f"{name}: 'kind' must be one of {sorted(VECTOR_KINDS)}"))
                 continue
 

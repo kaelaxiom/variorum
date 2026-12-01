@@ -86,6 +86,7 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHOULD**, **SHO
 - **Scheme** — a named set of rules that assigns version labels and defines their ordering.
 - **Variant** — an artifact sharing a work with another artifact but differing in bytes.
 - **Witness** — an artifact that attests to the existence or content of a work at a point in time. Borrowed from textual criticism; the term is informative, not normative.
+- **Present** — a member whose key appears in its object, whatever its value. An explicit `null` is a present member carrying no value: the rules that say "when present" apply to it, and only an omitted key is silence.
 - **Digest** — `sha256:` followed by 64 lowercase hexadecimal characters.
 
 ## 5. Record structure

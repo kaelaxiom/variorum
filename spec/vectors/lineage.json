@@ -184,6 +184,14 @@
         }
       ],
       "expect": { "acyclic": false }
+    },
+    {
+      "name": "lineage/member-must-not-be-null",
+      "class": "lineage",
+      "description": "LIN-1 shapes the member when present; a null is a lineage that is not an object, not a record that declares none.",
+      "rules": ["LIN-1"],
+      "patch": { "lineage": null },
+      "expect": { "valid": false, "rules": ["LIN-1"] }
     }
   ]
 }

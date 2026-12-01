@@ -384,6 +384,14 @@
         }
       },
       "expect": { "valid": true }
+    },
+    {
+      "name": "state/member-must-not-be-null",
+      "class": "core",
+      "description": "STA-1 shapes the member when present; a null declares a lifecycle that is not an object, while STA-15 reserves silence for the record without one.",
+      "rules": ["STA-1"],
+      "patch": { "state": null },
+      "expect": { "valid": false, "rules": ["STA-1"] }
     }
   ]
 }

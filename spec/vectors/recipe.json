@@ -381,6 +381,45 @@
         }
       },
       "expect": { "valid": true }
+    },
+    {
+      "name": "recipe/member-must-not-be-null",
+      "class": "recipe",
+      "description": "REC-1 shapes the member when present; a null is a recipe that is not an object, not a record without one.",
+      "rules": ["REC-1"],
+      "patch": { "recipe": null },
+      "expect": { "valid": false, "rules": ["REC-1"] }
+    },
+    {
+      "name": "recipe/inputs-must-not-be-null",
+      "class": "recipe",
+      "description": "REC-14 makes a present inputs member an array of (ref, role) objects; null is not an array, and an empty list is the honest way to say there were none.",
+      "rules": ["REC-14"],
+      "patch": { "recipe": { "kind": "manual", "inputs": null } },
+      "expect": { "valid": false, "rules": ["REC-14"] }
+    },
+    {
+      "name": "recipe/source-must-not-be-null",
+      "class": "recipe",
+      "description": "REC-4 shapes a present source as an object carrying a ref or a digest, whatever the recipe kind; a null carries neither.",
+      "rules": ["REC-4"],
+      "patch": { "recipe": { "kind": "manual", "source": null } },
+      "expect": { "valid": false, "rules": ["REC-4"] }
+    },
+    {
+      "name": "recipe/generated-at-must-not-be-null",
+      "class": "recipe",
+      "description": "CORE-6 requires every timestamp in a record to carry an offset; a null generatedAt is a timestamp member written with no timestamp in it.",
+      "rules": ["CORE-6"],
+      "patch": {
+        "recipe": {
+          "kind": "generative",
+          "tool": { "name": "higgsfield", "model": "grok_video", "snapshot": "2026-11-20" },
+          "prompt": "Static camera, locked.",
+          "generatedAt": null
+        }
+      },
+      "expect": { "valid": false, "rules": ["CORE-6"] }
     }
   ]
 }

@@ -106,6 +106,14 @@
         }
       },
       "expect": { "valid": true }
+    },
+    {
+      "name": "core/extensions-must-not-be-null",
+      "class": "core",
+      "description": "CORE-9 shapes the member when present: an explicit null writes the key and says nothing with it, which is a different claim from a record without extensions.",
+      "rules": ["CORE-9"],
+      "patch": { "extensions": null },
+      "expect": { "valid": false, "rules": ["CORE-9"] }
     }
   ]
 }

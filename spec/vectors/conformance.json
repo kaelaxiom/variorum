@@ -82,6 +82,14 @@
         }
       },
       "expect": { "valid": true }
+    },
+    {
+      "name": "conformance/declaration-must-not-be-null",
+      "class": "core",
+      "description": "CON-5 shapes the declaration when present: null is a declared conformance that names no class, not the silence of a record that declares nothing.",
+      "rules": ["CON-5"],
+      "patch": { "extensions": { "variorum:conformance": null } },
+      "expect": { "valid": false, "rules": ["CON-5"] }
     }
   ]
 }

@@ -236,3 +236,9 @@ ADR-0021 said "four of the 152 record rules are decided halfway by the schema an
 A verification run created `.attest-check.gskFLG/` inside the repository with two private JWKs and several signed records. It was untracked, so `git status` showed it; a `git add -A` would have published the keys. The tool's own `keygen` writes `0600` and refuses to overwrite, and none of that helps if the directory holding the key is committed.
 
 **Lesson:** any exercise that generates key material runs in the scratch directory, never in the checkout. If a tool's manual flow may leave an in-repo path, add the pattern to `.gitignore` in the same commit that introduces the flow, and read `git status` for untracked directories before staging — "untracked" is not "harmless".
+
+## 2026-12-01 — A failure count is not a set of defects
+
+A run ended with "7 failures with `jsonschema`, probably in `tests/test_schema_vectors.py`" and no diagnosis. Measured, all seven were `subTest` failures of one method — `VectorCountClaimTests.test_every_layout_row_states_the_files_size` — one per vector group that had grown; the schema module was green. `unittest` reports a subtest failure as its own `FAIL:` block and its own line in the final count, so "7 failures" said nothing about how many things were wrong.
+
+**Lesson:** read the failing test's name before forming a theory about which module is at fault, and treat a bare failure count as a count of assertions, not of defects — `subTest` multiplies it. When a repository derives a count from the artifact that defines it, the first red after growing the artifact is *that* test, by design; the defect is the document nobody updated, not the code the theory points at. And a hypothesis written into a handoff ("probably in X") is a claim the next run must measure, exactly like a defect report.

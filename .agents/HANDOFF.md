@@ -1,6 +1,26 @@
 # HANDOFF
 
-## Last session — 2026-12-01 (attestation performed, not only specified)
+## Last session — 2026-12-01 (second run: the `null` audit closed, and the red that was a count)
+
+**Did:** closed the audit the previous run measured and the previous handoff left red and uncommitted — every "when present" rule in the reference tool read an explicit `null` as silence — after finding that the seven failures were not seven defects but one count test with seven subtests.
+
+- **The seven failures were the count table.** The handoff guessed `tests/test_schema_vectors.py`; measured, all seven were `subTest` failures of `VectorCountClaimTests.test_every_layout_row_states_the_files_size` — one per group that grew (`core` 9→10, `identity` 13→17, `scheme` 12→15, `lineage` 11→12, `recipe` 28→32, `state` 23→24, `conformance` 7→8). The schema module passed without a change. The table and `README.md`'s total were recomputed from the files: 245 in fourteen groups.
+- **The audit itself, shipped.** `validate_identity`, `validate_scheme`, `validate_lineage`, `validate_recipe` (and its body), `validate_state`, `validate_attestation`, `validate_extensions` and `validate_declaration` test key membership before reading. `SCH-3` tests `"version" in scheme`, because it requires the member's *absence*. `CON-6` no longer reports a present-but-malformed member a second time (the member's own rule names it), and `CORE-7`'s warning follows the same test. `in_vocabulary` guards every closed-vocabulary membership test. `TOOL_VERSION` 0.15.0.
+- **The decision was undocumented, and is now [ADR-0024](../docs/adr/ADR-0024-a-member-written-as-null-is-present.md):** presence is the key, not the value; four options recorded; no rule id added, because the reading is common to rules that already exist and a new `CORE-` rule would have moved the coverage contract's denominator. `spec/00-overview.md` §4 defines **Present**, so a reader implementing from the specification alone meets the same answer the tool now gives.
+- **Two claims were measured instead of inherited.** Every one of the fifteen new reject vectors is rejected by `jsonschema` 4.26 as well as by the tool — `{"type": "object"}`, `{"type": "integer"}` and `SCH-3`'s `not: {required: […]}` never admitted `null` — so the schema was right and the tool was the only rendering that disagreed. And the traceback count: sixteen malformed shapes (an array and an object in each vocabulary position) run against `git show HEAD:tools/variorum.py` and the working tree — 13 ended in `TypeError: unhashable type` before, 0 after.
+- **Docs:** CHANGELOG (three `Added`, two `Changed`), `spec/vectors/README.md`, `README.md`, STATE, SESSION.
+
+**Verified:** 276 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (5 skipped, 271 run); `conform --coverage --verbose` 245/245 PASS, 109/152 rules referenced, 43 exempt, 0 uncovered, profile 188 + 13 + 33 + 11 = 245 with 78 run and 167 skipped under `core`-and-no-bridge; all seven examples validate; the fifteen new vectors each draw exactly the one rule they expect, from both implementations.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9` remain exempt from the suite by design: a vector describes one record and carries no key. `variorum verify` is where the comparison is performed, and the exemption says so.
+- `CON-5`/`CON-6` live in §7.3 and stay outside the coverage contract's 152; counting them would be an ADR and a re-derivation of every coverage number.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-01 (attestation performed, not only specified)
 
 **Did:** committed the work the previous run left uncommitted — §6.4 implemented as three commands — after re-verifying it end to end, cleaning a scratch directory that held private keys, and writing the documents the previous run ran out of time for.
 
