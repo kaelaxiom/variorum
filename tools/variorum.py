@@ -9,27 +9,38 @@ Commands
 --------
     variorum digest <artifact>
     variorum stamp <artifact> [options]
+    variorum keygen <key.jwk> [--kid <id>]
+    variorum sign <record.json> --key <key.jwk> [--artifact <file>] [--keyid <id>] [-o <file>]
     variorum validate <record.json> [--artifact <artifact>]
+    variorum verify <record.json> --key <key.jwk> [--key <key.jwk> ...] [--artifact <artifact>]
     variorum check-spdx <record.json> <document.json> [--artifact <artifact>]
     variorum check-cyclonedx <record.json> <document.json> [--artifact <artifact>]
     variorum conform [--vectors <dir>] [--coverage] [--verbose]
     variorum show <record.json>
     variorum graph <record.json>... [--mermaid]
-    variorum verify <record.json> [--artifact <artifact>]
 
 Every validation failure is reported with the rule identifier from the
 specification so that an implementer can look it up. A violated MUST is an
 error and makes the record non-conformant; a violated SHOULD is a warning and
 does not (ADR-0005).
+
+Attestations are signed and verified here with Ed25519 written out in this
+file (RFC 8032), over JCS bytes also computed here (RFC 8785), because the
+tool takes no dependencies (ADR-0022, ADR-0023). Keys are supplied as JWKs
+(RFC 8037) on every invocation: the format does not distribute key material
+(ATT-4), and this tool does not resolve it.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import copy
 import hashlib
 import json
+import os
 import re
+import secrets
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -37,7 +48,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.13.0"
+TOOL_VERSION = "0.14.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -239,6 +250,8 @@ class Report:
 
 def file_digest(path: Path) -> str:
     """Return the sha256 digest of a file in Variorum form."""
+    if not path.is_file():
+        raise SystemExit(f"{path}: not a file")
     hasher = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -559,10 +572,13 @@ def validate_state(record: dict[str, Any], report: Report) -> None:
 
 def validate_attestation(record: dict[str, Any], report: Report) -> None:
     """ATT-1..ATT-5."""
-    attestation = record.get("attestation")
-    if attestation is None:
+    # ATT-1 constrains the member when present: ``"attestation": null`` is a
+    # claim that is not an object, not the silence a missing key means. Using
+    # ``.get()`` here would read the two as the same value (MEMORY, 2026-11-27).
+    if "attestation" not in record:
         return
-    if isinstance(attestation, str) or not isinstance(attestation, (dict, list)):
+    attestation = record["attestation"]
+    if not isinstance(attestation, (dict, list)):
         report.add("ATT-1", "'attestation' must be an object or an array of objects")
         return
     entries = attestation if isinstance(attestation, list) else [attestation]
@@ -1460,39 +1476,398 @@ def validate_record(record: Any, artifact: Path | None = None) -> Report:
 
 
 # --------------------------------------------------------------------------- #
-# Attestation verification
+# JSON Canonicalization Scheme (RFC 8785)
 # --------------------------------------------------------------------------- #
 
 
-def canonicalise(record: dict[str, Any]) -> bytes:
-    """Return the bytes that are signed: JCS of the record without 'attestation'.
+def _jcs_number(value: int | float) -> str:
+    """Render a number as RFC 8785 §3.2.2.3 requires (ECMAScript §7.1.12.1).
 
-    RFC 8785 sorts object keys lexicographically and serialises without
-    insignificant whitespace. Python's json module with sort_keys and compact
-    separators matches JCS for the value types this specification permits
-    (no floats are used for identifiers, and timestamps are strings).
+    ``json.dumps`` is close and not equal. It writes ``1e-07`` where
+    ECMAScript writes ``1e-7``, and it prints an integer exactly where
+    ECMAScript prints the double that the text parses to. Two implementations
+    that serialise one record differently sign two different byte strings, so
+    this is computed rather than delegated.
+    """
+    if isinstance(value, bool):
+        raise ValueError("true and false are not numbers")
+    if isinstance(value, int):
+        if -(2**53 - 1) <= value <= 2**53 - 1:
+            return str(value)
+        try:
+            number = float(value)
+        except OverflowError as error:
+            raise ValueError(f"{value} is outside the range ECMAScript can represent") from error
+    else:
+        number = float(value)
+
+    if number != number or number in (float("inf"), float("-inf")):
+        raise ValueError("NaN and Infinity are not permitted in JSON (RFC 8785 §3.2.2.3)")
+    if number == 0:
+        return "0"  # ECMAScript prints negative zero as 0
+
+    sign = "-" if number < 0 else ""
+    mantissa, _, exponent = repr(abs(number)).partition("e")
+    whole, _, fraction = mantissa.partition(".")
+    digits = (whole + fraction).lstrip("0")
+    power = (int(exponent) if exponent else 0) - len(fraction)
+    trimmed = digits.rstrip("0")
+    power += len(digits) - len(trimmed)
+    digits = trimmed
+    length = len(digits)
+    point = power + length  # value = 0.<digits> × 10**point
+
+    if length <= point <= 21:
+        return sign + digits + "0" * (point - length)
+    if 0 < point <= 21:
+        return sign + digits[:point] + "." + digits[point:]
+    if -6 < point <= 0:
+        return sign + "0." + "0" * (-point) + digits
+    marker = "+" if point - 1 >= 0 else "-"
+    if length == 1:
+        return f"{sign}{digits}e{marker}{abs(point - 1)}"
+    return f"{sign}{digits[0]}.{digits[1:]}e{marker}{abs(point - 1)}"
+
+
+def _jcs_string(value: str) -> str:
+    """Serialise a string as RFC 8785 §3.2.2.2 requires.
+
+    Python's ``json.dumps`` with ``ensure_ascii=False`` applies the same
+    escaping ECMAScript's ``JSON.stringify`` applies: the two-character forms
+    for 0x08, 0x09, 0x0a, 0x0c, 0x0d, quote and backslash, ``\\u00xx`` for the
+    other C0 controls, and every other character as itself.
+    """
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _jcs(value: Any) -> str:
+    """Serialise one JSON value canonically, recursively."""
+    if value is None:
+        return "null"
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if isinstance(value, str):
+        return _jcs_string(value)
+    if isinstance(value, (int, float)):
+        return _jcs_number(value)
+    if isinstance(value, list):
+        return "[" + ",".join(_jcs(item) for item in value) + "]"
+    if isinstance(value, dict):
+        if not all(isinstance(key, str) for key in value):
+            raise ValueError("a JSON object member name must be a string")
+        # RFC 8785 §3.2.3: property names sort as arrays of UTF-16 code units.
+        # Sorting by code point is not the same order once a name holds a
+        # character above U+FFFF, so the key is the UTF-16BE encoding.
+        names = sorted(value, key=lambda name: name.encode("utf-16-be"))
+        return "{" + ",".join(_jcs_string(name) + ":" + _jcs(value[name]) for name in names) + "}"
+    raise ValueError(f"{type(value).__name__} is not a JSON value")
+
+
+def canonicalise(record: dict[str, Any]) -> bytes:
+    """Return the bytes a signature covers (ATT-6, ATT-7).
+
+    JCS (RFC 8785) of the record with ``attestation`` removed. Removing the
+    whole member, rather than emptying it, is what lets a second signature be
+    added beside the first without invalidating it (§6.5).
     """
     payload = {key: value for key, value in record.items() if key != "attestation"}
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    try:
+        return _jcs(payload).encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError("the record holds a string that is not valid Unicode") from error
 
 
-def verify_attestation(record: dict[str, Any]) -> Report:
-    """ATT-4..ATT-8. Requires the optional 'cryptography' package."""
+# --------------------------------------------------------------------------- #
+# Ed25519 (RFC 8032 §5.1)
+# --------------------------------------------------------------------------- #
+#
+# The arithmetic is written out because the tool takes no dependencies. It
+# follows RFC 8032 §5.1 step by step (extended coordinates, the unified
+# addition formula for a = -1) and is checked against that RFC's own §7.1
+# test vectors. It is a reference implementation, not a hardened one: Python's
+# big integers are not constant-time, so a producer whose signing key is
+# valuable should sign with a reviewed library and use this tool to verify.
+# Verification handles only public data.
+
+ED25519_FIELD = 2**255 - 19
+ED25519_ORDER = 2**252 + 27742317777372353535851937790883648493
+ED25519_D = (-121665 * pow(121666, ED25519_FIELD - 2, ED25519_FIELD)) % ED25519_FIELD
+ED25519_SQRT_M1 = pow(2, (ED25519_FIELD - 1) // 4, ED25519_FIELD)
+
+Point = tuple[int, int, int, int]  # (X, Y, Z, T) in extended coordinates
+
+
+def _ed25519_recover_x(y: int, sign: int) -> int | None:
+    """Recover x from y and the encoded sign bit (RFC 8032 §5.1.3)."""
+    field = ED25519_FIELD
+    if y >= field:
+        return None
+    x2 = (y * y - 1) * pow(ED25519_D * y * y + 1, field - 2, field) % field
+    x = pow(x2, (field + 3) // 8, field)
+    if (x * x - x2) % field != 0:
+        x = x * ED25519_SQRT_M1 % field
+    if (x * x - x2) % field != 0:
+        return None
+    if x == 0 and sign:
+        return None
+    if x % 2 != sign:
+        x = field - x
+    return x
+
+
+def _ed25519_add(left: Point, right: Point) -> Point:
+    """The unified addition formula for a = -1 (RFC 8032 §5.1.4)."""
+    field = ED25519_FIELD
+    x1, y1, z1, t1 = left
+    x2, y2, z2, t2 = right
+    a = (y1 - x1) * (y2 - x2) % field
+    b = (y1 + x1) * (y2 + x2) % field
+    c = t1 * 2 * ED25519_D * t2 % field
+    d = z1 * 2 * z2 % field
+    e, f, g, h = b - a, d - c, d + c, b + a
+    return (e * f % field, g * h % field, f * g % field, e * h % field)
+
+
+def _ed25519_multiply(scalar: int, point: Point) -> Point:
+    """Scalar multiplication, double and add."""
+    result: Point = (0, 1, 1, 0)  # the neutral element
+    addend = point
+    while scalar:
+        if scalar & 1:
+            result = _ed25519_add(result, addend)
+        addend = _ed25519_add(addend, addend)
+        scalar >>= 1
+    return result
+
+
+def _ed25519_encode(point: Point) -> bytes:
+    """Encode a point as 32 bytes: y little-endian, sign of x in the top bit."""
+    field = ED25519_FIELD
+    x, y, z, _t = point
+    inverse = pow(z, field - 2, field)
+    x, y = x * inverse % field, y * inverse % field
+    return int.to_bytes(y | ((x & 1) << 255), 32, "little")
+
+
+def _ed25519_decode(data: bytes) -> Point | None:
+    """Decode 32 bytes into a point, rejecting every non-canonical form."""
+    if len(data) != 32:
+        return None
+    value = int.from_bytes(data, "little")
+    sign = value >> 255
+    y = value & ((1 << 255) - 1)
+    x = _ed25519_recover_x(y, sign)
+    if x is None:
+        return None
+    return (x, y, 1, x * y % ED25519_FIELD)
+
+
+ED25519_BASE_Y = 4 * pow(5, ED25519_FIELD - 2, ED25519_FIELD) % ED25519_FIELD
+ED25519_BASE_X = _ed25519_recover_x(ED25519_BASE_Y, 0)
+assert ED25519_BASE_X is not None
+ED25519_BASE: Point = (ED25519_BASE_X, ED25519_BASE_Y, 1, ED25519_BASE_X * ED25519_BASE_Y % ED25519_FIELD)
+
+
+def _ed25519_expand(seed: bytes) -> tuple[int, bytes]:
+    """The secret scalar and the nonce prefix (RFC 8032 §5.1.5)."""
+    if len(seed) != 32:
+        raise ValueError("an Ed25519 private key is 32 bytes")
+    digest = hashlib.sha512(seed).digest()
+    scalar = int.from_bytes(digest[:32], "little")
+    scalar &= (1 << 254) - 8
+    scalar |= 1 << 254
+    return scalar, digest[32:]
+
+
+def ed25519_public_key(seed: bytes) -> bytes:
+    """Derive the 32-byte public key from a 32-byte seed."""
+    scalar, _prefix = _ed25519_expand(seed)
+    return _ed25519_encode(_ed25519_multiply(scalar, ED25519_BASE))
+
+
+def ed25519_sign(seed: bytes, message: bytes) -> bytes:
+    """Sign a message, returning 64 bytes. Deterministic by construction."""
+    scalar, prefix = _ed25519_expand(seed)
+    public = _ed25519_encode(_ed25519_multiply(scalar, ED25519_BASE))
+    nonce = int.from_bytes(hashlib.sha512(prefix + message).digest(), "little") % ED25519_ORDER
+    commitment = _ed25519_encode(_ed25519_multiply(nonce, ED25519_BASE))
+    challenge = int.from_bytes(hashlib.sha512(commitment + public + message).digest(), "little") % ED25519_ORDER
+    s = (nonce + challenge * scalar) % ED25519_ORDER
+    return commitment + int.to_bytes(s, 32, "little")
+
+
+def ed25519_verify(public: bytes, message: bytes, signature: bytes) -> bool:
+    """Check a signature over a message (RFC 8032 §5.1.7), without the cofactor."""
+    if len(public) != 32 or len(signature) != 64:
+        return False
+    a = _ed25519_decode(public)
+    if a is None:
+        return False
+    commitment = _ed25519_decode(signature[:32])
+    if commitment is None:
+        return False
+    s = int.from_bytes(signature[32:], "little")
+    if s >= ED25519_ORDER:
+        return False
+    challenge = int.from_bytes(
+        hashlib.sha512(signature[:32] + public + message).digest(), "little"
+    ) % ED25519_ORDER
+    return _ed25519_encode(_ed25519_multiply(s, ED25519_BASE)) == _ed25519_encode(
+        _ed25519_add(commitment, _ed25519_multiply(challenge, a))
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Key material: JWK (RFC 8037), supplied by the caller (ATT-4)
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class VerificationKey:
+    """One Ed25519 public key, with the identifier the record may name."""
+
+    public: bytes
+    keyid: str | None = None
+
+
+@dataclass(frozen=True)
+class SigningKey:
+    """One Ed25519 private key: the seed and its derived public key."""
+
+    seed: bytes
+    public: bytes
+    keyid: str | None = None
+
+
+def _b64url_encode(data: bytes) -> str:
+    """base64url without padding, as ATT-3 requires."""
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def _b64url_decode(text: str) -> bytes:
+    """Strict base64url without padding."""
+    return base64.b64decode(text + "=" * (-len(text) % 4), altchars=b"-_", validate=True)
+
+
+def _ed25519_member(document: dict[str, Any], name: str) -> bytes:
+    """Read a 32-byte base64url member of an Ed25519 JWK."""
+    value = document.get(name)
+    if not isinstance(value, str):
+        raise ValueError(f"a JWK for Ed25519 needs '{name}' as a base64url string")
+    try:
+        raw = _b64url_decode(value)
+    except ValueError as error:
+        raise ValueError(f"'{name}' is not base64url: {error}") from error
+    if len(raw) != 32:
+        raise ValueError(f"'{name}' must decode to 32 bytes, not {len(raw)}")
+    return raw
+
+
+def load_jwk(path: Path) -> dict[str, Any]:
+    """Read a JWK key file and check that it describes an Ed25519 key.
+
+    Raises ``ValueError`` rather than ``SystemExit``: a key the caller could not
+    read is a usage error, and the two commands that take one answer ``2`` for
+    that, not the ``1`` a record that failed verification gets.
+    """
+    if not path.is_file():
+        raise ValueError(f"{path}: not a file")
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path}: not valid JSON — {error}") from error
+    if not isinstance(document, dict):
+        raise ValueError(f"{path}: a JWK is a JSON object")
+    if document.get("kty") != "OKP" or document.get("crv") != "Ed25519":
+        raise ValueError(f"{path}: a key for this tool must be an Ed25519 JWK (kty 'OKP', crv 'Ed25519')")
+    kid = document.get("kid")
+    if kid is not None and not isinstance(kid, str):
+        raise ValueError(f"{path}: 'kid' must be a string")
+    return document
+
+
+def load_verification_key(path: Path) -> VerificationKey:
+    """Load a public key from a JWK file."""
+    document = load_jwk(path)
+    return VerificationKey(public=_ed25519_member(document, "x"), keyid=document.get("kid"))
+
+
+def load_signing_key(path: Path) -> SigningKey:
+    """Load a private key from a JWK file, checking that 'd' and 'x' agree."""
+    document = load_jwk(path)
+    seed = _ed25519_member(document, "d")
+    public = ed25519_public_key(seed)
+    if "x" in document and _ed25519_member(document, "x") != public:
+        raise ValueError(f"{path}: 'x' is not the public key of 'd'")
+    return SigningKey(seed=seed, public=public, keyid=document.get("kid"))
+
+
+# --------------------------------------------------------------------------- #
+# Attestation verification (§6.4, ATT-4..ATT-9)
+# --------------------------------------------------------------------------- #
+
+ATTESTATION_ALGORITHM = "ed25519"
+
+
+def verify_attestation(record: dict[str, Any], keys: Iterable[VerificationKey]) -> Report:
+    """Perform §6.4 steps 3 to 5 over every declared attestation.
+
+    The caller has already validated the record and, when it holds the
+    artifact, recomputed the digest (§6.4 steps 1 and 2). What is left is the
+    cryptographic one: the record minus ``attestation``, JCS-serialised, and
+    each signature checked against the supplied keys.
+
+    An algorithm in §6.2's table that this implementation does not perform is
+    a failure (ATT-8), never a skip: a verifier that cannot verify a claim must
+    not report the record as verified. ``keyid`` selects among the supplied
+    keys when both sides name one; a key without an identifier is a candidate
+    for every signature.
+    """
     report = Report()
     attestation = record.get("attestation")
     if attestation is None:
-        report.add("ATT-1", "the record carries no attestation")
         return report
 
-    try:
-        from cryptography.exceptions import InvalidSignature  # noqa: F401
-        from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa
-        from cryptography.hazmat.primitives import hashes
-    except ImportError:
-        report.add("ATT-0", "verification requires the optional 'cryptography' package; validation alone does not")
-        return report
-
-    report.add("ATT-0", "verification needs the signer's public key, which this tool does not resolve; supply it through your own key distribution")
+    entries = attestation if isinstance(attestation, list) else [attestation]
+    payload = canonicalise(record)
+    supplied = list(keys)
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue  # ATT-1, reported by validate_attestation
+        algorithm = entry.get("algorithm")
+        signature = entry.get("signature")
+        if not isinstance(signature, str) or not isinstance(algorithm, str):
+            continue  # ATT-2 and ATT-3, reported by validate_attestation
+        if algorithm != ATTESTATION_ALGORITHM:
+            report.add(
+                "ATT-8",
+                f"attestation[{index}] declares '{algorithm}', which this implementation does not perform; "
+                f"it performs '{ATTESTATION_ALGORITHM}' (ADR-0022)",
+            )
+            continue
+        try:
+            raw = _b64url_decode(signature)
+        except ValueError:
+            report.add("ATT-8", f"attestation[{index}].signature is not base64url")
+            continue
+        if len(raw) != 64:
+            report.add("ATT-8", f"attestation[{index}].signature is not a 64-byte Ed25519 signature")
+            continue
+        keyid = entry.get("keyid")
+        candidates = [
+            key for key in supplied
+            if key.keyid is None or not isinstance(keyid, str) or key.keyid == keyid
+        ]
+        if not candidates:
+            report.add("ATT-8", f"attestation[{index}] names key '{keyid}', which was not supplied")
+            continue
+        if not any(ed25519_verify(key.public, payload, raw) for key in candidates):
+            report.add(
+                "ATT-8",
+                f"attestation[{index}] does not verify: the signature was not made over these bytes by a supplied key",
+            )
     return report
 
 
@@ -2119,14 +2494,179 @@ def command_graph(arguments: argparse.Namespace) -> int:
 
 
 def command_verify(arguments: argparse.Namespace) -> int:
+    """§6.4 in order: the digest, the identifier, and every signature.
+
+    Three answers, like the two bridge checks: ``0`` the record is valid and
+    every declared attestation verified; ``1`` it is not (an invalid record,
+    an unusable signature, or an algorithm this implementation cannot
+    perform); ``2`` there is nothing to verify — no attestation, or no key
+    supplied to try.
+    """
     record = load_record(Path(arguments.record))
-    report = validate_record(record, Path(arguments.artifact) if arguments.artifact else None)
-    report.issues.extend(verify_attestation(record).issues)
+    artifact = Path(arguments.artifact) if arguments.artifact else None
+    report = validate_record(record, artifact)
     for issue in report.warnings:
         print(f"warning {issue}", file=sys.stderr)
+
+    # A record the specification rejects is not verifiable, whether or not it
+    # carries an attestation: that answer is ``1`` before any key is involved.
+    if report.errors:
+        for issue in report.errors:
+            print(issue, file=sys.stderr)
+        return 1
+
+    if "attestation" not in record:
+        print("no attestation to verify", file=sys.stderr)
+        return 2
+
+    if not arguments.key:
+        print("verification needs at least one public key: --key <key.jwk>", file=sys.stderr)
+        return 2
+
+    keys: list[VerificationKey] = []
+    for path in arguments.key:
+        try:
+            keys.append(load_verification_key(Path(path)))
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 2
+
+    report.issues.extend(verify_attestation(record, keys).issues)
     for issue in report.errors:
         print(issue, file=sys.stderr)
-    return 0 if report.ok else 1
+    if not report.ok:
+        return 1
+
+    entries = record["attestation"] if isinstance(record["attestation"], list) else [record["attestation"]]
+    print(f"OK — {len(entries)} attestation(s) verified over the JCS bytes of the record with {len(keys)} key(s)")
+    return 0
+
+
+def record_with_a_placeholder_signature(record: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of the record carrying a shape-valid stand-in attestation.
+
+    ``sign`` validates before it writes, and a record that declares the
+    ``attestation`` conformance class cannot satisfy `CON-6` until the member
+    exists — which is the very thing this command is about to add. The
+    placeholder lets every *other* rule be checked, and `ATT-6` removes the
+    whole ``attestation`` member from the bytes being signed, so the stand-in
+    never reaches a signature. A record whose ``attestation`` is neither absent
+    nor an object nor an array is left alone: the probe must not repair a
+    record that the validator rejects for a reason of its own.
+    """
+    probe = copy.deepcopy(record)
+    placeholder = {
+        "algorithm": ATTESTATION_ALGORITHM,
+        "signature": _b64url_encode(bytes(64)),
+    }
+    if "attestation" not in record:
+        probe["attestation"] = placeholder
+    elif isinstance(record["attestation"], list):
+        probe["attestation"] = record["attestation"] + [placeholder]
+    elif isinstance(record["attestation"], dict):
+        probe["attestation"] = [record["attestation"], placeholder]
+    return probe
+
+
+def command_sign(arguments: argparse.Namespace) -> int:
+    """Add one Ed25519 signature over the record (ATT-6, ATT-9).
+
+    The record is validated first: signing a record the specification rejects
+    would attest to a claim no validator accepts. The one error this command
+    is allowed to precede is `CON-6` for the class it is about to satisfy, and
+    only when every other rule holds on a copy carrying a placeholder entry.
+    An existing attestation is kept, not replaced — every signature covers the
+    same bytes, so a second signer appends an entry to the array instead of
+    invalidating the first.
+    """
+    path = Path(arguments.record)
+    record = load_record(path)
+    artifact = Path(arguments.artifact) if arguments.artifact else None
+    report = validate_record(record, artifact)
+    for issue in report.warnings:
+        print(f"warning {issue}", file=sys.stderr)
+    if not report.ok and not validate_record(record_with_a_placeholder_signature(record), artifact).ok:
+        for issue in report.errors:
+            print(issue, file=sys.stderr)
+        print("refusing to sign a record that does not conform", file=sys.stderr)
+        return 1
+
+    try:
+        key = load_signing_key(Path(arguments.key))
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+
+    try:
+        signature = ed25519_sign(key.seed, canonicalise(record))
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+
+    entry: dict[str, Any] = {
+        "algorithm": ATTESTATION_ALGORITHM,
+        "signature": _b64url_encode(signature),
+        "keyid": arguments.keyid or key.keyid or _b64url_encode(key.public),
+    }
+    existing = record.get("attestation")
+    if existing is None:
+        record["attestation"] = entry
+    elif isinstance(existing, list):
+        record["attestation"] = existing + [entry]
+    else:
+        record["attestation"] = [existing, entry]
+
+    target = Path(arguments.output) if arguments.output else path
+    target.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{target}: signed with {ATTESTATION_ALGORITHM}, keyid {entry['keyid']}")
+    return 0
+
+
+def command_keygen(arguments: argparse.Namespace) -> int:
+    """Write a fresh Ed25519 key as a JWK (RFC 8037).
+
+    The private key is never printed: a key written to a terminal or a log is
+    a key disclosed. The file is created with mode 0600 and an existing file is
+    not overwritten. `--public-out` writes the half a verifier needs, which is
+    the only half that should leave the signer.
+    """
+    path = Path(arguments.output)
+    published = Path(arguments.public_out) if arguments.public_out else None
+    if published is not None and published.exists():
+        # Checked before anything is written: a keygen that leaves a private
+        # key behind while refusing the public half has done half a job.
+        print(f"{published}: already exists; nothing was written", file=sys.stderr)
+        return 2
+    seed = secrets.token_bytes(32)
+    public = ed25519_public_key(seed)
+    document: dict[str, Any] = {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "d": _b64url_encode(seed),
+        "x": _b64url_encode(public),
+    }
+    if arguments.kid:
+        document["kid"] = arguments.kid
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        print(f"{path}: already exists; refusing to overwrite a key", file=sys.stderr)
+        return 2
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(document, indent=2) + "\n")
+    print(f"{path}: {ATTESTATION_ALGORITHM} key written (0600); public key {_b64url_encode(public)}")
+
+    if published is not None:
+        public_document = {key: value for key, value in document.items() if key != "d"}
+        try:
+            public_descriptor = os.open(published, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            print(f"{published}: already exists; the public key was not written", file=sys.stderr)
+            return 2
+        with os.fdopen(public_descriptor, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(public_document, indent=2) + "\n")
+        print(f"{published}: public key written (no private member)")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -2187,10 +2727,29 @@ def build_parser() -> argparse.ArgumentParser:
     graph_parser.add_argument("--mermaid", action="store_true", help="emit a Mermaid diagram")
     graph_parser.set_defaults(handler=command_graph)
 
-    verify_parser = subparsers.add_parser("verify", help="validate and attempt attestation verification")
+    verify_parser = subparsers.add_parser("verify", help="validate a record and verify its attestations (§6.4)")
     verify_parser.add_argument("record")
     verify_parser.add_argument("--artifact", help="also verify the digest against this file")
+    verify_parser.add_argument("--key", action="append", metavar="KEY", help="a public key as an Ed25519 JWK; repeat for several")
     verify_parser.set_defaults(handler=command_verify)
+
+    sign_parser = subparsers.add_parser("sign", help="add an Ed25519 attestation to a record")
+    sign_parser.add_argument("record")
+    sign_parser.add_argument("--key", required=True, metavar="KEY", help="a private key as an Ed25519 JWK")
+    sign_parser.add_argument("--artifact", help="also verify the digest against this file before signing")
+    sign_parser.add_argument("--keyid", help="key identifier to record (default: the key's 'kid', else its public key)")
+    sign_parser.add_argument("-o", "--output", help="where to write the signed record (default: in place)")
+    sign_parser.set_defaults(handler=command_sign)
+
+    keygen_parser = subparsers.add_parser("keygen", help="write a fresh Ed25519 key as a JWK")
+    keygen_parser.add_argument("output", metavar="KEY", help="path to create (mode 0600; never overwritten)")
+    keygen_parser.add_argument("--kid", help="key identifier to write into the JWK")
+    keygen_parser.add_argument(
+        "--public-out",
+        metavar="FILE",
+        help="also write the public half (kty, crv, x, kid — no 'd') to this path, mode 0644",
+    )
+    keygen_parser.set_defaults(handler=command_keygen)
 
     return parser
 

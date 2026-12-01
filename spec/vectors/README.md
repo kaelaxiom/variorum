@@ -18,7 +18,7 @@ python3 tools/variorum.py conform --coverage
 | `lineage.json` | parents, relations, acyclicity | LIN-1…LIN-8 | 11 |
 | `recipe.json` | manual, build, generative, hybrid | REC-1…REC-19, REC-22…REC-24 | 28 |
 | `state.json` | lifecycle values and transitions | STA-1…STA-12 | 23 |
-| `attestation.json` | signature shape, canonical bytes | ATT-1…ATT-7 | 10 |
+| `attestation.json` | signature shape, canonical bytes | ATT-1…ATT-7 | 11 |
 | `conformance.json` | the declaration itself | CON-5, CON-6, CORE-7 | 7 |
 | `semver.json` | the SemVer bridge, opt-in per record | SEM-1…SEM-5, SEM-7 | 19 |
 | `c2pa.json` | the C2PA bridge, opt-in per record | C2P-1…C2P-6 | 17 |

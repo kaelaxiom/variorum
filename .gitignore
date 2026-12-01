@@ -20,3 +20,5 @@ build/
 # Local scratch
 *.local
 .cache/
+# A manual `keygen` exercise run in the checkout: holds private keys, never commit it.
+.attest-check.*

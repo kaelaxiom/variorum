@@ -206,3 +206,33 @@ Eleven sentences described how many vectors a bridge group holds or how many car
 ADR-0021 said "four of the 152 record rules are decided halfway by the schema and thirteen are not decided at all". The two sets were right; the denominator was not. The 152 is every rule the coverage contract counts, and 67 of them are never cited by a reject vector (21 only by accept vectors, 3 only by graph/JCS vectors, 43 not cited at all). Dividing 4 + 13 by it was arithmetic that could never reconcile. Measured per rule — for each rule a reject vector cites, does the schema reject every such vector? — the split is 85 = 68 complete + 4 halfway + 13 not at all, and 68 is exactly `SCHEMA_ENFORCED`.
 
 **Lesson:** when a sentence divides one group by a total, name the group the denominator actually counts and check that the parts add up to it before shipping the sentence. "N of M rules" invites M = every rule in the spec; what a measurement covers is usually "every rule a reject vector cites". A split that does not sum to its stated denominator is the cheapest detectable defect in prose, the same way "N, each X, plus one that is not X" is — and here it survived because the two sets were individually correct. Derive the denominator in the same script that derives the parts.
+
+## 2026-12-01 — A reference command that can never succeed is worse than a missing one
+
+`variorum verify` was documented as a gap and behaved like misinformation: it imported `cryptography` when the package happened to be installed, then reported `ATT-0` — an identifier the specification has never defined — and returned early; without the package it reported `ATT-0` again; and for a record with no `attestation` it reported `ATT-1`, which constrains the member "when present" and says nothing about silence. There was no input for which the command could exit `0`, and its output cited a rule that does not exist.
+
+**Lesson:** when a command is documented as "specified but not implemented", run it. If it invents a rule identifier or reports a violation the rule does not state, the gap has become a lie with a rule number attached, which is worse than an empty stub — a reader trusts a citation. Either implement the behaviour or make the command exit `2` saying it is not implemented, with no rule cited. And an optional dependency makes the answer depend on the machine, which is the one thing a reference implementation exists to prevent.
+
+## 2026-12-01 — A command that writes the member a rule requires must validate a probe
+
+`sign` refused every record that declared the `attestation` class, because `CON-6` requires a declared class to be backed by its member and the member was exactly what the command was about to add. The fix is not to relax `CON-6`: validate a copy carrying a shape-valid placeholder, and let every *other* rule decide. `ATT-6` removes the whole `attestation` member from the bytes being signed, so the placeholder cannot reach a signature.
+
+**Lesson:** a command whose output satisfies a rule must check the record it will produce, not only the record it received — but the probe must differ from the input in exactly the one member the command writes, or it stops testing the record the user has. State that the stand-in is excluded from the signed bytes, because otherwise the next reader will assume the placeholder is being attested.
+
+## 2026-12-01 — `json.dumps` is not JCS, and a comment cannot make it so
+
+`canonicalise` was one line — `json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)` — with a comment claiming it matched RFC 8785 for the value types the format permits. It diverged exactly where a generative recipe puts data: `1e-07` where ECMAScript writes `1e-7`, an integer printed exactly where ECMAScript prints the double it parses to, and property names ordered by code point where §3.2.3 orders them as UTF-16 code units (the two disagree above U+FFFF). No fixture in the repository held a float or an astral name, so nothing failed until a second implementation signed the same record.
+
+**Lesson:** a canonicalisation that signatures depend on is pinned to the RFC's own test table — RFC 8785 Appendix B's twenty-four rows — not to a stdlib call plus an argument in a comment. "Close enough for our data" is a rule the specification does not state and another implementation cannot see; the first record that meets a second implementation is where the divergence becomes a signature that verifies nowhere.
+
+## 2026-12-01 — Fixing one member's `null` exposes the family
+
+`ATT-1` read an explicit `null` as absence because `validate_attestation` used `.get()` and returned on `None`. The fix was a membership test. Measured immediately afterwards, `lineage`, `recipe`, `state`, `producer` and `extensions` all accept `null` with no error and no warning, while `LIN-1`, `REC-1`, `STA-1`, `ID-10` and `CORE-9` say "when present, MUST be an object" — the same defect, five sections over, found only because the first one was measured rather than patched in place.
+
+**Lesson:** when a rule is about presence, audit every sibling member before declaring the class closed. The defect is in the shape of the check (`get()` returns `None` for missing and for null), not in the one section where it was noticed; a session that fixes only the reported member ships a repository that still has five of them, and the next report will look like a regression.
+
+## 2026-12-01 — A manual exercise that mints keys in the checkout leaves secrets in the tree
+
+A verification run created `.attest-check.gskFLG/` inside the repository with two private JWKs and several signed records. It was untracked, so `git status` showed it; a `git add -A` would have published the keys. The tool's own `keygen` writes `0600` and refuses to overwrite, and none of that helps if the directory holding the key is committed.
+
+**Lesson:** any exercise that generates key material runs in the scratch directory, never in the checkout. If a tool's manual flow may leave an in-repo path, add the pattern to `.gitignore` in the same commit that introduces the flow, and read `git status` for untracked directories before staging — "untracked" is not "harmless".

@@ -746,3 +746,38 @@ Finish the work the previous run left uncommitted — the published JSON Schema 
 - Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
 - `CON-5`/`CON-6` sit outside the coverage contract's 152 by design; if a future session wants them counted, it is an ADR.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+---
+
+# SESSION — 2026-12-01
+
+## Objective
+
+Commit the work the previous run left uncommitted — attestation performed by the reference tool rather than only specified — after verifying it end to end, and close it with the documents, a commit and a push.
+
+## Done
+
+- **Re-verified before touching anything:** the tree held `keygen`/`sign`/`verify`, the JCS serialiser, the Ed25519 implementation, ADR-0022, ADR-0023, §6.7, `tests/test_attestation.py` and one vector, all uncommitted. 276 tests passed with `jsonschema` 4.26 and without it (5 skipped); `conform --coverage` 230/230; seven examples valid.
+- **Exercised the CLI instead of reading it.** Declared the `attestation` class, signed with one key, signed again with a second, validated, and verified with both keys (`0`), one key (`1`), no key (`2`) and an unsigned record (`2`); changed one byte of `size` and got `[ATT-8]`. `keygen` wrote `0600`/`0644`, refused an existing path, and `--public-out` was checked before the private half was written. One probe used a top-level `conformance` member instead of `extensions["variorum:conformance"]` and drew the `CORE-7` warning it deserved — the tool was right, the probe was wrong.
+- **A private-key scratch directory was found in the tree.** `.attest-check.gskFLG/` held eight files from the previous run's manual exercise, including two private JWKs. Removed; `.attest-check.*` added to `.gitignore`; manual exercises now belong in the scratch directory.
+- **Measured the defect class the `ATT-1` fix exposed:** `lineage`, `recipe`, `state`, `producer` and `extensions` all accept an explicit `null` with no error and no warning, while `LIN-1`, `REC-1`, `STA-1`, `ID-10` and `CORE-9` say "when present, MUST be an object". Recorded for its own session; fixing it touches five sections, their vectors and every count.
+- CHANGELOG, STATE, HANDOFF, SESSION and MEMORY updated; commit and push.
+
+## Verified
+
+- 276 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (5 skipped, 271 run).
+- `conform --coverage --verbose` 230/230 PASS; 109/152 rules referenced, 43 exempt, 0 uncovered; profile 178 + 12 + 29 + 11 = 230 and 68 run + 162 skipped under `core`-and-no-bridge.
+- Seven examples validate; the real attestation flow returns 0/1/2 as documented.
+
+## Decisions
+
+- **A command that cannot succeed is worse than a missing one.** `verify` reported `ATT-0` (a rule the spec never defined) and `ATT-1` for a conformant unsigned record, and could not exit `0` for any input. The fix is the ADR's three answers, not a fourth status.
+- **A command that writes the member a rule requires validates a probe.** `sign` on a record declaring `attestation` was blocked by `CON-6`; the placeholder copy checks every other rule, and `ATT-6` removes the whole member from the signed bytes, so the stand-in never reaches a signature.
+- **Key material never enters the repository.** The scratch directory was removed and its pattern ignored; the tool's `keygen` refuses to overwrite and never prints `d`.
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The five-member null audit (`lineage`, `recipe`, `state`, `producer`, `extensions`): same class as `ATT-1`, measured today, its own session.
+- `ATT-8`/`ATT-9` stay exempt from the suite; a vector kind with a test key and a verdict would be a suite revision.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.

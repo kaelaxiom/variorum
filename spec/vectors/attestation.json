@@ -32,6 +32,14 @@
       "expect": { "valid": false, "rules": ["ATT-1"] }
     },
     {
+      "name": "attestation/claim-must-not-be-null",
+      "class": "attestation",
+      "description": "An explicit null writes the member and says nothing with it; ATT-1 constrains the member when present, and only a missing key is silence.",
+      "rules": ["ATT-1"],
+      "patch": { "attestation": null },
+      "expect": { "valid": false, "rules": ["ATT-1"] }
+    },
+    {
       "name": "attestation/algorithm-and-signature-required",
       "class": "attestation",
       "description": "An algorithm without a signature is a promise with no proof.",

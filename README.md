@@ -134,13 +134,14 @@ Conformance is not a compliment; it is a testable claim ([`spec/07-conformance.m
 python3 tools/variorum.py conform --coverage
 ```
 
-- [`spec/vectors/`](spec/vectors/) — 229 accept/reject/graph/canonicalisation vectors in fourteen groups, each citing the rule it exercises.
+- [`spec/vectors/`](spec/vectors/) — 230 accept/reject/graph/canonicalisation vectors in fourteen groups, each citing the rule it exercises.
 - [`spec/vectors/exemptions.json`](spec/vectors/exemptions.json) — the rules no record can decide, each with a stated reason.
 - **Implementation levels:** `core`, `lineage`, `recipe`, `attestation`. Levels are not a ladder — an implementation may claim `recipe` without claiming `lineage`.
 - **Extension bridges:** [`spec/90-extensions/`](spec/90-extensions/) — adjacent standards Variorum coexists with. Written: SemVer ([`semver.md`](spec/90-extensions/semver.md)), C2PA Content Credentials ([`c2pa.md`](spec/90-extensions/c2pa.md)), SWHID ([`swhid.md`](spec/90-extensions/swhid.md)), SPDX ([`spdx.md`](spec/90-extensions/spdx.md)), W3C PROV ([`prov.md`](spec/90-extensions/prov.md)) and CycloneDX ([`cyclonedx.md`](spec/90-extensions/cyclonedx.md)). A bridge is an opt-in claim and adds no MUST to `core`, so its vectors are required only of implementations that declare the bridge (`CON-28`).
 - **Reporting a run:** `conform --verbose` prints the suite's profile, so a report can account for every vector it skipped — by class or by bridge (`CON-29`).
 - **The schema is part of the contract:** [`schema/variorum.schema.json`](schema/variorum.schema.json) renders the same rules as JSON Schema 2020-12, and it MUST accept every conformant record (`CON-30`) — CI runs it against the same suite in its own job, so a schema that rejects a record the specification accepts fails the build. A record that passes the schema has not thereby been shown to conform: digests, cross-member comparisons and foreign grammars are the runner's business.
 - **Consumer checks:** `check-spdx` and `check-cyclonedx` name the places where a rule binds a reader rather than a record. Each validates the record, compares it with the bill of materials its claim names, and exits `2` — not `0` — when the claim defines no comparison.
+- **Attestation is performed, not only specified:** `keygen` writes an Ed25519 key as a JWK (RFC 8037, mode `0600`, never printed), `sign` adds a signature over the JCS bytes of the record minus `attestation` (`ATT-6`), and `verify` performs §6.4 and answers `0` verified, `1` not verified, `2` nothing to verify. Ed25519 (RFC 8032) and JCS (RFC 8785) are written out in the tool because it takes no dependencies, and both are tested against the RFCs' own vectors ([ADR-0022](docs/adr/ADR-0022-attestation-is-performed-in-the-standard-library.md), [ADR-0023](docs/adr/ADR-0023-the-canonicaliser-is-jcs-not-json-dumps.md)).
 
 A validator that rejects a record for violating a **SHOULD** is wrong: SHOULD violations are warnings, never errors ([ADR-0005](docs/adr/ADR-0005-should-violations-are-warnings.md)).
 
@@ -160,7 +161,7 @@ docs/adr/              Decisions taken while designing the standard
 
 ## Status
 
-**Draft v0.1** — the specification is complete through section 07 and its conformance suite; the SemVer, C2PA, SWHID, SPDX and PROV bridges are written. Nothing here is stable yet. See [CHANGELOG.md](CHANGELOG.md) and [.agents/STATE.md](.agents/STATE.md).
+**Draft v0.1** — the specification is complete through section 07 and its conformance suite; the six bridges (SemVer, C2PA, SWHID, SPDX, W3C PROV, CycloneDX) are written, and attestation is signed and verified by the reference tool. Nothing here is stable yet. See [CHANGELOG.md](CHANGELOG.md) and [.agents/STATE.md](.agents/STATE.md).
 
 ## Licence
 

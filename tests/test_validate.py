@@ -384,6 +384,15 @@ class ValidationTests(unittest.TestCase):
             "ATT-4",
         )
 
+    def test_an_explicit_null_claim_is_a_claim(self) -> None:
+        # ATT-1 constrains the member when present; only a missing key is
+        # silence. `.get()` read the two as the same value (MEMORY, 2026-11-27).
+        self.assert_rejected(record_with(attestation=None), "ATT-1")
+        self.assert_accepted(record_with())
+
+    def test_a_bare_string_is_not_an_attestation(self) -> None:
+        self.assert_rejected(record_with(attestation="signed by cazucito"), "ATT-1")
+
     # Conformance declaration -------------------------------------------- #
 
     def test_declaration_must_be_an_array_of_known_classes(self) -> None:
@@ -1526,6 +1535,16 @@ class RecordLoadingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(SystemExit) as raised:
                 variorum.load_record(Path(directory) / "absent.variorum.json")
+        self.assertIn("not a file", str(raised.exception))
+
+    def test_a_missing_artifact_gets_a_sentence_not_a_traceback(self) -> None:
+        # Every command that takes --artifact reaches the digest through
+        # validate_record, so a path that is not a file must be refused there,
+        # for the same reason load_record refuses one.
+        with tempfile.TemporaryDirectory() as directory:
+            record = record_with()
+            with self.assertRaises(SystemExit) as raised:
+                variorum.validate_record(record, Path(directory) / "absent.bin")
         self.assertIn("not a file", str(raised.exception))
 
 

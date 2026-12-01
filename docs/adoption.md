@@ -152,7 +152,7 @@ A consumer does not take `["core"]` on faith: it runs the same vectors against t
 
 - No renumbering of anything already released (invariant 3).
 - No registry, domain or account: a record is a file, and `urn:variorum:` is derived, not registered.
-- No signature, no timestamp authority, no service call at validation time.
+- No signature is required, no timestamp authority, no service call at validation time.
 - No dependency in your build: the reference tool is Python 3.11+ standard library only, and the format is JSON.
 - No change to how you publish. The record is additive — wrap, do not replace (invariant 3).
 

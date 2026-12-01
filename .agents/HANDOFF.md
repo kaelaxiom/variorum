@@ -1,6 +1,27 @@
 # HANDOFF
 
-## Last session — 2026-11-30 (the schema, measured against the suite)
+## Last session — 2026-12-01 (attestation performed, not only specified)
+
+**Did:** committed the work the previous run left uncommitted — §6.4 implemented as three commands — after re-verifying it end to end, cleaning a scratch directory that held private keys, and writing the documents the previous run ran out of time for.
+
+- **What the previous run found, now shipped.** `keygen`, `sign` and `verify`; the JWK loader (RFC 8037); the JCS serialiser (RFC 8785); Ed25519 (RFC 8032 §5.1) written out in the tool because `tools/` takes no dependencies ([ADR-0022](../docs/adr/ADR-0022-attestation-is-performed-in-the-standard-library.md), [ADR-0023](../docs/adr/ADR-0023-the-canonicaliser-is-jcs-not-json-dumps.md)); `tests/test_attestation.py` (56 tests pinned to the RFCs' own vectors); §6.7; one vector (`attestation/claim-must-not-be-null`); and the `ATT-8`/`ATT-9` exemption reasons that now name the command.
+- **The defect that started it.** `verify` could not exit `0` for any input: it reported `ATT-0` — a rule the specification never defined — and reported `ATT-1` for a record with no `attestation`, which `ATT-1` does not forbid ("when present").
+- **Three defects found by exercising the CLI, not by reading it.** An explicit `null` under `attestation` was read as absence (`record.get()`; the `dict.get()` lesson from 2026-11-27) and is now a reject for `ATT-1`; an unreadable key returned `1` where the ADR's three-answer contract says `2`; and a record declaring the `attestation` class could never be signed, because `CON-6` required the member the command was about to write — `sign` now validates a copy carrying a placeholder entry, which `ATT-6` excludes from the signed bytes anyway.
+- **A fourth defect found while wiring the command:** `file_digest` opened a path without checking it, so `validate --artifact /nope` ended in a traceback where `load_record` already produced a sentence. It now raises the same `<path>: not a file`.
+- **A private-key scratch directory was sitting untracked in the tree.** `.attest-check.gskFLG/` held eight files from a manual exercise, including two private JWKs. It was removed before the commit, and `.attest-check.*` is now ignored so a future run cannot commit key material by accident. Manual exercises belong in the scratch directory, not in the checkout.
+- **Counts are deltas or derived, not remembered.** Suite 229 → 230; tests 217 → 276 (56 new in `test_attestation.py`, three in `test_validate.py`); coverage unchanged at 109/152 referenced, 43 exempt, 0 uncovered, because `ATT-1` was already cited; tool 0.14.0.
+
+**Verified:** 276 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (5 skipped, 271 run); `conform --coverage --verbose` 230/230 PASS with the profile reconciling (178 + 12 + 29 + 11 = 230; 68 run + 162 skipped under `core`-and-no-bridge); all seven examples validate; the real flow by CLI — declare class → sign → second signer → `validate` OK → `verify` 0 with two keys, 1 with one, 2 with none and 2 unsigned, 1 after a one-byte change; `keygen` writes `0600`/`0644`, refuses overwrite and leaves no private key when `--public-out` is taken.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **The null audit the `ATT-1` fix exposed, measured today:** `lineage`, `recipe`, `state`, `producer` and `extensions` all accept an explicit `null` with no error and no warning, while `LIN-1`, `REC-1`, `STA-1`, `ID-10` and `CORE-9` say "when present, MUST be an object". It is the same defect class as `ATT-1`, but it touches five sections, their vectors, the schema's conditionals and every count — its own session, not an addition to this one.
+- **`ATT-8`/`ATT-9` remain exempt from the suite** by design: a vector describes one record and carries no key. `variorum verify` is where the comparison is performed, and the exemption says so. A vector kind that carries a test key and a verdict would be a suite revision (`CON-19`…`CON-23`), not a cleanup.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-11-30 (the schema, measured against the suite)
 
 **Did:** committed the work the previous run left uncommitted — the published JSON Schema had never been run against a record — after correcting two numbers in the ADR that the previous run had written from memory, and closing the README bullet the CHANGELOG already claimed.
 

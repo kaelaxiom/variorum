@@ -55,3 +55,13 @@ A verifier MUST, in order:
 **ATT-12.** A consumer MUST NOT describe an attested record as "verified" without stating what was verified: the signature, the digest, or both.
 
 The distinction is not pedantry. A signed record that claims a model generated an image proves only that someone with a key made that claim.
+
+## 6.7 Key material, and what an implementation owes
+
+A record names a key and never carries one: `keyid` is a label (`ATT-4`), and its distribution and resolution are out of scope. Three obligations follow for a verifier, and each is a rule already stated above rather than a new one.
+
+- **The key arrives out of band.** A record is portable and a key is not. A verifier is given the key by the same channel that told it to trust the signer, and no member of the record resolves one.
+- **An algorithm it cannot perform is a failure, not a skip.** §6.2 lists three. An implementation may perform fewer; what it may not do is treat the others as absent. `ATT-5` refuses an algorithm outside the table, and `ATT-8` requires a failure when a declared attestation does not verify — an algorithm the implementation did not perform is one it did not verify.
+- **Absence is not a violation.** `ATT-1` constrains the member when it is present. A record that makes no signature claim has nothing to verify, which is a different answer from a signature that failed — and a verifier that reports its answers separately keeps the two apart (`ATT-12`).
+
+The reference tool takes an Ed25519 key as a JWK (RFC 8037) on each invocation, performs the `ed25519` algorithm of §6.2, reports the other two as unverified rather than checking them, and computes the bytes `ATT-6` defines with its own JCS serialiser rather than with a substitute ([ADR-0022](../docs/adr/ADR-0022-attestation-is-performed-in-the-standard-library.md), [ADR-0023](../docs/adr/ADR-0023-the-canonicaliser-is-jcs-not-json-dumps.md)).
