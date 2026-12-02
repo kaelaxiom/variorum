@@ -340,6 +340,26 @@
       }
     },
     {
+      "name": "spdx/element-must-not-be-null",
+      "class": "core",
+      "bridge": "variorum:spdx",
+      "description": "SPDX-4 shapes element when present, and §4 defines present as the key: a written null is not an SPDXRef- identifier, and reading it as the silence of a claim without one would let a broken pointer pass.",
+      "rules": ["SPDX-4"],
+      "patch": {
+        "extensions": {
+          "variorum:spdx": {
+            "version": "2.3",
+            "document": "https://variorum.spec/spdxdocs/variorum-hello-fixture-3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+            "element": null
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["SPDX-4"]
+      }
+    },
+    {
       "name": "spdx/a-record-without-the-claim-says-nothing",
       "class": "core",
       "description": "An unclaimed record for an artifact that happens to be listed in an SBOM is still a core record; the bridge is opt-in, and silence is not a denial.",

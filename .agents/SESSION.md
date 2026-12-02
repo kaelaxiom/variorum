@@ -815,3 +815,73 @@ Finish what the previous run left: the working tree held fifteen new `null` reje
 - Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - `ATT-8`/`ATT-9` stay exempt from the suite; a vector kind with a test key and a verdict would be a suite revision.
+
+---
+
+# SESSION — 2026-12-02
+
+## Objective
+
+Finish what the previous run left uncommitted: the schema and the reference tool measured against each other over mutations of every accept vector. The tree held the schema changes, the tool changes, twenty-two vectors and eleven tests; it had no ADR, no changelog entry, no session documents and no commit.
+
+## Done
+
+- **Re-verified before touching anything.** 287 tests passed with `jsonschema` 4.26 (no skips) and without it (5 skipped); `conform --coverage` 267/267, 110/152 rules referenced, 43 exempt, 0 uncovered; seven examples valid. The working tree was the only source; nothing in it needed repair.
+- **Measured both sweeps before and after, instead of inheriting the numbers.** Over eight hand-built bases (3,295 mutations, both C2PA locations, a hybrid pipeline, every recipe kind): `HEAD` produced 443 records the tool accepted and the schema rejected, the working tree 0. Over every accept vector: 14,885 mutations over the 69 bases `HEAD` ships produced 1,535 findings, and the `HEAD` schema rejected outright the twelve new accept vectors (corrected by the next session: the twelve are the ones added here, not bases the old suite held); after the correction, 17,459 mutations over the suite's 81 bases produced 0.
+- **The three pending bridge tests and the permanent sweep.** `SemverBridgeTests`, `SpdxBridgeTests` and `CyclonedxBridgeTests` gained the `null` case in their existing loops. `tests/test_schema_vectors.py::SchemaMutationTests` (two tests) now runs the accept-vector sweep on every suite run: every accept vector is a base, every member overwritten with one value of each JSON type, and a record the tool accepts must be accepted by the schema.
+- **The test was proved to bite.** `artifact.name`'s old `{"type": "string", "minLength": 1}` was put back: both tests failed, naming `identity/artifact-name-is-informational: 7 is not of type 'string'`; the schema was restored byte for byte and `cmp` reported identical.
+- **The count test was red first.** Twelve groups grew; `VectorCountClaimTests` named each row, and `spec/vectors/README.md`'s table and `README.md`'s total were recomputed from the files (267 in fourteen groups). The previous session's MEMORY entry described exactly this failure order; it held.
+- **ADR-0025 written,** recording the four options (relax the schema everywhere; tighten the tool everywhere; keep the schema and declare its unbacked assertions; per member, keep what a rule states and correct the tool where it does not enforce it), the principle, every removed and added assertion, the two sweep counts, the mutation test, and the four questions left to 0.2.
+- CHANGELOG (`Added`, `Changed`, `Fixed`), STATE, HANDOFF, SESSION and MEMORY updated. **The run ended before `git add`:** the commit and push, and the re-measurement that corrected the "twelve" sentence above, belong to the next session.
+
+## Verified
+
+- 289 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (7 skipped, 282 run).
+- `conform --coverage --verbose` 267/267 PASS; 110/152 rules referenced, 43 exempt, 0 uncovered; profile core 199 (86 without a bridge claim, 113 bridge-only), lineage 14, recipe 43, attestation 11 = 267, closing with 86 run and 181 skipped under `core`-and-no-bridge.
+- Seven examples validate; both agreement sweeps report 0 in the direction `CON-30` forbids.
+
+## Decisions
+
+- **An assertion needs a rule.** A schema property may assert a shape only where the specification states one; where it does not, the property documents the omission in a `description`, so the next reader does not restore it as a cleanup. Where a rule does state a shape, the tool is the rendering that moves.
+- **The declaration does not grow to look complete.** `SCHEMA_ENFORCED` stays at 68 — no rule was added — and the mutation test measures the direction without declaring anything. Widening the declaration would re-derive every number in ADR-0021 for a measurement that already runs.
+- **The permitted direction is counted, not hidden.** 138 records over the eight-base sweep are rejected by the tool and accepted by the schema; each is a rule a JSON Schema cannot express or a member required but untyped. The number is in the ADR.
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025: `ID-6`, `SCH-3`, `ID-10` and `REC-7` stating "string"; `REC-7`'s `model` typed in the schema; and the `1.0` integer question, documented and not expressed.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+---
+
+# SESSION — 2026-12-02 (second run)
+
+## Objective
+
+Commit the schema/tool work the previous run left verified but uncommitted, after re-verifying it and re-measuring the numbers its ADR cites.
+
+## Done
+
+- **The tree was re-verified before anything was staged.** 289 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (7 skipped, 282 run); `conform --coverage --verbose` 267/267 PASS, 110/152 rules referenced, 43 exempt, 0 uncovered, profile 199 + 14 + 43 + 11 = 267 with 86 run and 181 skipped under `core`-and-no-bridge; all seven examples validate, the `software-tools-inventory` record with its known `REC-5` warning; `variorum 0.16.0 (spec 0.1)`.
+- **The `HEAD` sweep was re-measured from an exported tree.** `git archive HEAD` into the scratch directory and the same mutation script re-run with `jsonschema` 4.26 produced **14,885 mutations over 69 bases and 1,535 records the tool accepted and the schema rejected** — the ADR's numbers exactly, from a source the previous run did not leave behind.
+- **One sentence did not survive the re-measurement.** The ADR said "twelve accept vectors rejected outright" at `HEAD`; measured against the 69 accept vectors `HEAD`'s own suite ships, the count is **0** — the `HEAD` schema accepts them all. The twelve are the twelve *new* accepts added with this work, each pinning a freedom the old schema had taken away: running the `HEAD` schema against the working tree's 81 accept vectors rejects exactly those twelve and no other. ADR-0025, CHANGELOG (`Added` and `Fixed`), STATE, MEMORY and the previous HANDOFF entry now say so; no number was invented and none was dropped.
+- **The mutation test was proved to bite again, and the schema restored.** With the working tree's schema copied to the scratch directory, `artifact.name`'s `{"type": "string", "minLength": 1}` was put back: both `SchemaMutationTests` failed, naming `identity/artifact-name-is-informational: 7 is not of type 'string'`. The backup was copied back and `cmp` reported the file identical byte for byte; the two tests then passed in 0.8 s. The first attempt at this exercised the wrong path (`$defs.artifact`, which does not exist) and failed with a `KeyError` before touching anything — the schema was never left mutated.
+- **A commit that had not happened is no longer claimed.** The previous run's HANDOFF and SESSION entries ended "commit and push"; `git log` showed `ad50207` and a dirty tree. Both sentences now say the run ended before `git add` and name this session as the one that performed the commit and push.
+- **Committed and pushed.** No schema, tool, vector or test was authored in this session: the commit is the previous run's tree plus these documentation corrections.
+
+## Verified
+
+- 289 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (7 skipped, 282 run).
+- `conform --coverage --verbose` 267/267 PASS; 110/152 rules referenced, 43 exempt, 0 uncovered; profile 199 + 14 + 43 + 11 = 267, 86 run and 181 skipped under `core`-and-no-bridge.
+- Seven examples validate; the `HEAD` sweep reports 14,885 mutations / 1,535 findings, the working-tree sweep 17,459 mutations / 0 findings; `HEAD` equals the remote after the push.
+
+## Decisions
+
+- **A historical count is re-derived, not inherited.** The two sweeps were re-run from an exported `HEAD` because the ADR's before-numbers are the evidence for the decision; one of them (the twelve) named a different set than the sentence around it implied, and the sentence moved to the measurement.
+- **Corrections are annotated, not hidden.** The previous run's SESSION entry says in place that the next session corrected its "twelve" sentence, following the precedent that corrected a "HEAD equals the remote" sentence describing a push that had not happened.
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged: `ID-6`, `SCH-3`, `ID-10` and `REC-7` stating "string"; `REC-7`'s `model` typed in the schema; and the `1.0` integer question.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.

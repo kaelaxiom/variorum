@@ -34,6 +34,7 @@ discover -s tests` still works in a bare checkout; CI runs it in its own job.
 
 from __future__ import annotations
 
+import copy
 import json
 import sys
 import unittest
@@ -152,6 +153,101 @@ class SchemaAgreementTests(unittest.TestCase):
         """A typo in the declaration would silently weaken the two tests above."""
         defined = variorum.spec_rule_ids(ROOT / "spec")
         self.assertEqual(set(), SCHEMA_ENFORCED - defined, "declared rules the specification does not define")
+
+
+def member_paths(value: Any, prefix: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
+    """Every path inside a record: members of objects and items of arrays."""
+    paths: list[tuple[Any, ...]] = []
+    if isinstance(value, dict):
+        for key, child in value.items():
+            path = prefix + (key,)
+            paths.append(path)
+            paths.extend(member_paths(child, path))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            path = prefix + (index,)
+            paths.append(path)
+            paths.extend(member_paths(child, path))
+    return paths
+
+
+def set_member(record: Any, path: tuple[Any, ...], value: Any) -> None:
+    node = record
+    for part in path[:-1]:
+        node = node[part]
+    node[path[-1]] = value
+
+
+#: One value of each JSON type, plus the empty forms a producer writes by mistake.
+#: The sweep replaces a member rather than removing it: presence is the key (§4),
+#: so an omission is a different record and not a value the member may take.
+MUTATION_VALUES = {
+    "null": None,
+    "true": True,
+    "false": False,
+    "int": 7,
+    "zero": 0,
+    "neg": -1,
+    "float": 1.5,
+    "str": "zz",
+    "empty": "",
+    "space": " ",
+    "arr": [],
+    "obj": {},
+    "nested": {"k": "v"},
+}
+
+
+@unittest.skipUnless(VALIDATOR is not None, "jsonschema is not installed (see the module docstring)")
+class SchemaMutationTests(unittest.TestCase):
+    """`CON-30` measured over mutations, not only over the vectors the suite ships.
+
+    An assertion the specification never authorised is invisible to the accept
+    vectors, because they use ordinary values: `artifact.name` was typed as a
+    non-empty string while `ID-6` states no shape, so a record writing
+    `"name": 7` conformed and was rejected by the schema. Every member of every
+    accept vector is therefore overwritten with one value of each JSON type, and
+    a record the tool accepts must still be accepted by the schema.
+
+    Measured before the correction (ADR-0025): 1,535 such records over 14,885
+    mutations, and the twelve accept vectors added with the correction — each
+    pinning a freedom the old schema had taken away — rejected outright. After
+    it, none. A base the schema rejects would make this test fail for that
+    finding's reason and not its own, so the accept-vector test above is left
+    to name it.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.validator = VALIDATOR
+        cls.records = [vector for vector in record_vectors() if vector.expect.get("valid")]
+
+    def test_every_base_is_a_record_both_renderings_accept(self) -> None:
+        self.assertGreaterEqual(len(self.records), 60, "the suite lost its accept vectors")
+        rejected = [
+            f"{vector.name}: " + "; ".join(error.message for error in self.validator.iter_errors(vector.record))
+            for vector in self.records
+            if list(self.validator.iter_errors(vector.record))
+        ]
+        self.assertEqual([], rejected, "an accept vector is not a base: the schema rejects it")
+
+    def test_a_record_the_tool_accepts_is_never_rejected_by_the_schema(self) -> None:
+        """The direction `CON-30` makes a rule, over every member of every base."""
+        findings = []
+        for vector in self.records:
+            for path in member_paths(vector.record):
+                for label, value in MUTATION_VALUES.items():
+                    record = copy.deepcopy(vector.record)
+                    set_member(record, path, value)
+                    if not variorum.validate_record(record).ok:
+                        continue
+                    if list(self.validator.iter_errors(record)):
+                        findings.append(f"{vector.name}: {'.'.join(str(part) for part in path)} = {label}")
+        self.assertEqual(
+            [],
+            findings,
+            "records the tool accepts and the schema rejects (CON-30):\n" + "\n".join(findings[:20]),
+        )
 
 
 if __name__ == "__main__":

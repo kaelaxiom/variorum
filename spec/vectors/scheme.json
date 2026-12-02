@@ -145,6 +145,22 @@
       "rules": ["SCH-3"],
       "patch": { "scheme": { "name": "none", "version": null } },
       "expect": { "valid": false, "rules": ["SCH-3"] }
+    },
+    {
+      "name": "scheme/version-is-present-even-when-null",
+      "class": "core",
+      "description": "SCH-3 asks for the member, and §4 defines Present as the key: a written null is a present version carrying no value. Whether 0.2 should require text is an owner question, not a 0.1 rule.",
+      "rules": ["SCH-3"],
+      "patch": { "scheme": { "name": "x-demo", "version": null } },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "scheme/authority-may-be-any-absolute-uri",
+      "class": "core",
+      "description": "SCH-4 asks for an absolute URI, not only a hierarchical http(s) one: a URN identifies a scheme definition as well as a URL does.",
+      "rules": ["SCH-4"],
+      "patch": { "scheme": { "name": "x-demo", "version": "v1", "authority": "urn:example:scheme-definition" } },
+      "expect": { "valid": true }
     }
   ]
 }

@@ -198,6 +198,29 @@
       "rules": ["ID-11"],
       "patch": { "producer": { "name": "cazucito", "kind": null } },
       "expect": { "valid": false, "rules": ["ID-11"] }
+    },
+    {
+      "name": "identity/artifact-name-is-informational",
+      "class": "core",
+      "description": "ID-6 says what a consumer must not do with artifact.name and states no shape; a name that is not text is unusual and still conformant, so the schema must not reject it (CON-30).",
+      "rules": ["ID-6"],
+      "patch": {
+        "artifact": {
+          "digest": "sha256:a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f",
+          "size": 111,
+          "mediaType": "text/plain",
+          "name": 7
+        }
+      },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "identity/software-identification-is-a-should",
+      "class": "core",
+      "description": "ID-12 recommends a shape for producer.software and does not require it; a SHOULD violation is a warning, so a record that identifies the software as one string remains conformant (CON-8).",
+      "rules": ["ID-12"],
+      "patch": { "producer": { "name": "hermes-agent", "kind": "software", "software": "hermes 0.21.7" } },
+      "expect": { "valid": true }
     }
   ]
 }

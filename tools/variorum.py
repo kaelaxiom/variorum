@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.15.0"
+TOOL_VERSION = "0.16.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -382,14 +382,17 @@ def validate_scheme(record: dict[str, Any], report: Report) -> None:
         report.add("SCH-2", "'scheme.name' must be a lowercase string matching ^[a-z][a-z0-9-]*$")
         return
 
-    version = scheme.get("version")
     if name in SCHEMES_WITHOUT_VERSION:
         # SCH-3 forbids the member, not a non-null value: `"version": null` is
         # the member written with no value, and the schema's `not: required`
         # reads it the same way.
         if "version" in scheme:
             report.add("SCH-3", "'scheme.version' must be absent when scheme.name is 'none'")
-    elif version is None:
+    elif "version" not in scheme:
+        # The same reading on the other branch. SCH-3 asks the member to be
+        # present, and §4 defines a present member as one whose key appears;
+        # a written null is present. The type of the value is not a rule here,
+        # which is why the schema does not assert one (ADR-0025).
         report.add("SCH-3", "'scheme.version' must be present unless scheme.name is 'none'")
 
     if "authority" in scheme:
@@ -450,6 +453,30 @@ def validate_recipe(record: dict[str, Any], report: Report) -> None:
     validate_recipe_body(recipe, report, "recipe")
 
 
+def validate_source(source: Any, report: Report, path: str) -> None:
+    """REC-4: a source object carrying a repository URI or a source identifier.
+
+    The rule names what each member *is* — `ref` a repository URI, `digest` a
+    Variorum id or a `sha256:` digest — so a member that is present with
+    another shape is a finding, not a value the truthiness of which decides
+    whether the source exists (ADR-0025).
+    """
+    if not isinstance(source, dict):
+        report.add("REC-4", f"'{path}' must be an object carrying a 'ref' or a 'digest'")
+        return
+    if "ref" not in source and "digest" not in source:
+        report.add("REC-4", f"'{path}' must carry a 'ref' (a repository URI) or a 'digest'")
+        return
+    if "ref" in source:
+        ref = source["ref"]
+        if not isinstance(ref, str) or not URI_PATTERN.match(ref):
+            report.add("REC-4", f"'{path}.ref' must be a repository URI: an absolute URI")
+    if "digest" in source:
+        digest = source["digest"]
+        if not isinstance(digest, str) or not (ID_PATTERN.match(digest) or DIGEST_PATTERN.match(digest)):
+            report.add("REC-4", f"'{path}.digest' must be a Variorum id or a sha256: digest")
+
+
 def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> None:
     """Rules shared by a recipe and by each stage of a hybrid recipe (REC-19)."""
     kind = recipe.get("kind")
@@ -458,9 +485,10 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
         return
 
     if kind == "build":
-        source = recipe.get("source")
-        if not isinstance(source, dict) or not (source.get("ref") or source.get("digest")):
+        if "source" not in recipe:
             report.add("REC-4", f"a build recipe must declare '{path}.source' with a ref or a digest")
+        else:
+            validate_source(recipe["source"], report, f"{path}.source")
         tools = recipe.get("tool")
         if tools is None:
             report.add("REC-3", f"a build recipe must declare '{path}.tool' (the toolchain)")
@@ -477,13 +505,21 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
         # REC-4 shapes `source` wherever it appears; only a build recipe is
         # required to carry one (REC-3). A null source in a manual recipe is a
         # member that carries neither ref nor digest, not an absent member.
-        source = recipe["source"]
-        if not isinstance(source, dict) or not (source.get("ref") or source.get("digest")):
-            report.add("REC-4", f"'{path}.source' must be an object carrying a 'ref' or a 'digest'")
+        validate_source(recipe["source"], report, f"{path}.source")
 
     if kind == "generative":
         tool = recipe.get("tool")
-        has_tool = isinstance(tool, dict) and bool(tool.get("name")) and bool(tool.get("model"))
+        # REC-7: `name` and `model` are what identifies the model; an empty
+        # string, a number or a container names nothing. Both implementations
+        # read the member as text, which is why $defs/tool types `name` and the
+        # schema requires both members (ADR-0025).
+        has_tool = (
+            isinstance(tool, dict)
+            and isinstance(tool.get("name"), str)
+            and bool(tool["name"])
+            and isinstance(tool.get("model"), str)
+            and bool(tool["model"])
+        )
         if not has_tool:
             report.add("REC-7", f"a generative recipe must declare '{path}.tool' with name and model")
         has_snapshot = isinstance(tool, dict) and tool.get("snapshot") is not None
@@ -504,6 +540,13 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
                     continue
                 validate_recipe_body(stage, report, stage_path)
 
+    # REC-9: `prompt` holds the value of one generator field, never a
+    # concatenation. A generative recipe is checked by REC-6, the rule that
+    # requires the member there; a prompt written anywhere else is still a
+    # field's value, and that value is text.
+    if kind != "generative" and "prompt" in recipe and not isinstance(recipe["prompt"], str):
+        report.add("REC-9", f"'{path}.prompt' must hold the value of one field as a string, never a concatenation")
+
     # REC-24: promptField connects `prompt` to the generator's own vocabulary
     # (REC-23). Its shape is checkable; whether the provider has a field by that
     # name is not, which is why REC-23 is a SHOULD and draws no warning here.
@@ -520,9 +563,19 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
             report.add("REC-14", f"'{path}.inputs' must be an array")
         else:
             for index, item in enumerate(inputs):
-                if not isinstance(item, dict) or not item.get("ref") or not item.get("role"):
-                    report.add("REC-14", f"'{path}.inputs[{index}]' must carry 'ref' and 'role'")
-                elif not (ID_PATTERN.match(str(item["ref"])) or URI_PATTERN.match(str(item["ref"]))):
+                if (
+                    not isinstance(item, dict)
+                    or not isinstance(item.get("ref"), str)
+                    or not isinstance(item.get("role"), str)
+                    or not item["ref"]
+                    or not item["role"]
+                ):
+                    report.add(
+                        "REC-14",
+                        f"'{path}.inputs[{index}]' must carry a 'ref' and a 'role', both non-empty strings "
+                        "(REC-14, REC-16: a role is a token naming the input's function)",
+                    )
+                elif not (ID_PATTERN.match(item["ref"]) or URI_PATTERN.match(item["ref"])):
                     report.add("REC-15", f"'{path}.inputs[{index}].ref' must be a Variorum id or an absolute URI")
 
     determinism = recipe.get("determinism")
@@ -564,7 +617,8 @@ def validate_state(record: dict[str, Any], report: Report) -> None:
         report.add("STA-3", "'state.transitions' must be an array (it may be empty)")
         transitions = []
 
-    previous_to: str | None = None
+    previous_to: Any = None
+    seen_transition = False
     for index, transition in enumerate(transitions):
         if not isinstance(transition, dict):
             report.add("STA-4", f"transitions[{index}] must be an object")
@@ -581,13 +635,25 @@ def validate_state(record: dict[str, Any], report: Report) -> None:
 
         source_state = transition.get("from")
         target_state = transition.get("to")
-        if index == 0 and not in_vocabulary(source_state, INITIAL_STATES):
+        if not seen_transition and not in_vocabulary(source_state, INITIAL_STATES):
             report.add("STA-9", "the first transition must start from 'draft' or 'candidate'")
-        if previous_to is not None and source_state != previous_to:
+        # The sentinel is a flag, not `None`: a transition whose `to` is null
+        # or another non-state leaves `previous_to` as that value, and the next
+        # transition must still be judged against it (STA-8).
+        if seen_transition and source_state != previous_to:
             report.add("STA-8", f"transitions[{index}] starts from '{source_state}' but the previous one ended in '{previous_to}'")
-        if in_vocabulary(source_state, STATES) and in_vocabulary(target_state, STATES) and target_state not in LEGAL_TRANSITIONS[source_state]:
+        if not (in_vocabulary(source_state, STATES) and in_vocabulary(target_state, STATES)):
+            # STA-10: a transition not listed in §5.4 is invalid. A value that
+            # is not a state cannot be found in that table either, so it is a
+            # finding rather than a comparison the check skips.
+            report.add(
+                "STA-10",
+                f"transitions[{index}] must name two states of §5.2; found {source_state!r} -> {target_state!r}",
+            )
+        elif target_state not in LEGAL_TRANSITIONS[source_state]:
             report.add("STA-10", f"illegal transition {source_state} -> {target_state}")
         previous_to = target_state
+        seen_transition = True
 
     if current is not None:
         if transitions:
@@ -719,8 +785,11 @@ def validate_semver_bridge(record: dict[str, Any], report: Report) -> None:
     if "sequence" in scheme:
         report.add("SEM-4", "a SemVer bridge record must not carry 'scheme.sequence': SemVer defines the order")
 
-    tag = claim.get("tag")
-    if tag is not None:
+    if "tag" in claim:
+        # SEM-5 constrains the member when present, and §4 defines present as
+        # the key. `.get()` answered the same for a missing key and for a
+        # written null, so `"tag": null` skipped the rule the schema enforces.
+        tag = claim["tag"]
         if not isinstance(tag, str) or not tag or any(character.isspace() for character in tag):
             report.add("SEM-5", "'tag' must be a non-empty string without whitespace")
         elif isinstance(version, str):
@@ -940,8 +1009,11 @@ def validate_spdx_bridge(record: dict[str, Any], report: Report) -> None:
             "and no '#', which SPDX reserves for element URIs",
         )
 
-    element = claim.get("element")
-    if element is not None:
+    if "element" in claim:
+        # SPDX-4 shapes the member when present; a written null is present and
+        # is not an SPDX identifier, so `.get(...) is not None` read it as the
+        # silence the rule does not describe (ADR-0024, ADR-0025).
+        element = claim["element"]
         if not isinstance(element, str) or not SPDX_ELEMENT_PATTERN.fullmatch(element):
             report.add(
                 "SPDX-4",
@@ -1233,7 +1305,10 @@ def validate_cyclonedx_bridge(record: dict[str, Any], report: Report) -> None:
         )
 
     component = claim.get("component")
-    if component is not None:
+    if "component" in claim:
+        # CYC-5 shapes the member when present; §4 defines present as the key,
+        # so a written null is a bom-ref that is not a non-empty string, not
+        # the silence of a claim without one (ADR-0024, ADR-0025).
         if not isinstance(component, str) or not component:
             report.add("CYC-5", "'component' must be a non-empty bom-ref string")
         elif component.startswith(CYCLONEDX_BOMLINK_PREFIX):

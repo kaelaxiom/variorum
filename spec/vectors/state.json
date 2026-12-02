@@ -392,6 +392,55 @@
       "rules": ["STA-1"],
       "patch": { "state": null },
       "expect": { "valid": false, "rules": ["STA-1"] }
+    },
+    {
+      "name": "state/superseded-by-is-conditional",
+      "class": "core",
+      "description": "STA-12 shapes supersededBy only when current is superseded; outside that state the member is context no rule defines, and the schema must not reject it (CON-30).",
+      "rules": ["STA-12"],
+      "patch": { "state": { "current": "draft", "transitions": [], "supersededBy": "not-an-id" } },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "state/transition-reason-is-free-form",
+      "class": "core",
+      "description": "STA-4 requires from, to, actor and at; a reason is free-form context with no defined shape, so a non-string reason must not be a rejection.",
+      "rules": ["STA-4"],
+      "patch": {
+        "state": {
+          "current": "candidate",
+          "transitions": [
+            {
+              "from": "draft",
+              "to": "candidate",
+              "actor": { "name": "cazucito", "kind": "human" },
+              "at": "2026-11-20T08:12:00-06:00",
+              "reason": 7
+            }
+          ]
+        }
+      },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "state/transition-must-name-two-states",
+      "class": "core",
+      "description": "STA-10 invalidates a transition not listed in §5.4; a value that is not a state of §5.2 cannot be found in that table at all.",
+      "rules": ["STA-10"],
+      "patch": {
+        "state": {
+          "current": "candidate",
+          "transitions": [
+            {
+              "from": "started",
+              "to": "candidate",
+              "actor": { "name": "cazucito", "kind": "human" },
+              "at": "2026-11-20T08:12:00-06:00"
+            }
+          ]
+        }
+      },
+      "expect": { "valid": false, "rules": ["STA-10"] }
     }
   ]
 }

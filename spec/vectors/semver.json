@@ -230,6 +230,15 @@
       "expect": { "valid": true }
     },
     {
+      "name": "semver/tag-must-not-be-null",
+      "class": "core",
+      "bridge": "variorum:semver",
+      "description": "SEM-5 shapes tag when present, and §4 defines present as the key: a written null is a tag that is not a non-empty string, not the silence of a claim without one.",
+      "rules": ["SEM-5"],
+      "patch": { "extensions": { "variorum:semver": { "tag": null } } },
+      "expect": { "valid": false, "rules": ["SEM-5"] }
+    },
+    {
       "name": "semver/unclaimed-record-stays-opaque",
       "class": "core",
       "description": "Without the claim, 'semver' is just a scheme name and the label stays opaque (SCH-7); no bridge rule applies, and no bridge implementation is needed to pass this vector.",

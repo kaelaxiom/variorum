@@ -114,6 +114,14 @@
       "rules": ["CORE-9"],
       "patch": { "extensions": null },
       "expect": { "valid": false, "rules": ["CORE-9"] }
+    },
+    {
+      "name": "core/extension-key-need-not-be-a-token",
+      "class": "core",
+      "description": "CORE-10 recommends a '<prefix>:<name>' form and a charset for it, and it is a SHOULD: a key outside the recommendation is a warning, not an invalidation, so the schema must not reject it (CON-8, CON-30).",
+      "rules": ["CORE-10"],
+      "patch": { "extensions": { "my ext": { "anything": true } } },
+      "expect": { "valid": true }
     }
   ]
 }

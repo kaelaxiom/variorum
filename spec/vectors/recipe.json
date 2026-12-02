@@ -420,6 +420,151 @@
         }
       },
       "expect": { "valid": false, "rules": ["CORE-6"] }
+    },
+    {
+      "name": "recipe/source-commit-is-opaque",
+      "class": "recipe",
+      "description": "REC-4 names commit as an optional sibling of ref and states no shape for it; a project's revision identifier is its own, so a numeric commit is not a rejection.",
+      "rules": ["REC-4"],
+      "patch": {
+        "recipe": {
+          "kind": "build",
+          "source": { "ref": "https://github.com/cazucito/software-tools", "commit": 91 },
+          "tool": [{ "name": "make", "version": "4.4" }]
+        }
+      },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "recipe/seed-is-a-recommendation",
+      "class": "recipe",
+      "description": "REC-10 is a SHOULD and states no value space; a seed is whatever the generator accepts, so a record that recommends one is not a record the schema may reject (CON-8, CON-30).",
+      "rules": ["REC-10"],
+      "patch": {
+        "recipe": {
+          "kind": "generative",
+          "tool": { "name": "higgsfield", "model": "grok_video", "snapshot": "2026-11-20" },
+          "prompt": "Static camera, locked.",
+          "seed": { "value": 41827, "space": "uint32" }
+        }
+      },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "recipe/tool-version-is-a-recommendation",
+      "class": "recipe",
+      "description": "REC-5 recommends naming each tool with its version and states no type; a numeric version is a warning at most, so both renderings must accept it (CON-8, CON-30).",
+      "rules": ["REC-5"],
+      "patch": {
+        "recipe": {
+          "kind": "build",
+          "source": { "ref": "https://github.com/cazucito/software-tools" },
+          "tool": [{ "name": "make", "version": 4.4 }]
+        }
+      },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "recipe/environment-is-unspecified",
+      "class": "recipe",
+      "description": "The specification shows environment in a build example and states no rule for it; the member is free-form context, so a non-object environment must not be a rejection (CON-30).",
+      "rules": [],
+      "patch": {
+        "recipe": {
+          "kind": "build",
+          "source": { "ref": "https://github.com/cazucito/software-tools" },
+          "tool": [{ "name": "make", "version": "4.4" }],
+          "environment": "debian-13"
+        }
+      },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "recipe/source-ref-must-be-a-repository-uri",
+      "class": "recipe",
+      "description": "REC-4 says what ref is — a repository URI — not merely that the member exists; a relative path identifies nothing outside one checkout.",
+      "rules": ["REC-4"],
+      "patch": {
+        "recipe": {
+          "kind": "build",
+          "source": { "ref": "./local-checkout" },
+          "tool": [{ "name": "make", "version": "4.4" }]
+        }
+      },
+      "expect": { "valid": false, "rules": ["REC-4"] }
+    },
+    {
+      "name": "recipe/source-digest-must-be-an-id-or-a-digest",
+      "class": "recipe",
+      "description": "REC-4 bounds a source digest to a Variorum id or a sha256: digest; an unlabelled hex string names no algorithm and no artifact.",
+      "rules": ["REC-4"],
+      "patch": {
+        "recipe": {
+          "kind": "build",
+          "source": { "digest": "a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f" },
+          "tool": [{ "name": "make", "version": "4.4" }]
+        }
+      },
+      "expect": { "valid": false, "rules": ["REC-4"] }
+    },
+    {
+      "name": "recipe/prompt-must-be-one-field-not-a-list",
+      "class": "recipe",
+      "description": "REC-9 says prompt holds the value of one field, never a concatenation, wherever the member appears; an array of fields is exactly the concatenation it forbids.",
+      "rules": ["REC-9"],
+      "patch": {
+        "recipe": {
+          "kind": "manual",
+          "steps": ["sketch", "scan"],
+          "prompt": ["first field", "second field"]
+        }
+      },
+      "expect": { "valid": false, "rules": ["REC-9"] }
+    },
+    {
+      "name": "recipe/input-role-must-be-a-string",
+      "class": "recipe",
+      "description": "REC-14 requires each input to carry a ref and a role, and REC-16 calls the role a token: a number is not a role and cannot be compared with another record's.",
+      "rules": ["REC-14"],
+      "patch": {
+        "recipe": {
+          "kind": "build",
+          "source": { "ref": "https://github.com/cazucito/software-tools" },
+          "tool": [{ "name": "make", "version": "4.4" }],
+          "inputs": [{ "ref": "https://example.com/in.png", "role": 7 }]
+        }
+      },
+      "expect": { "valid": false, "rules": ["REC-14"] }
+    },
+    {
+      "name": "recipe/generative-tool-name-must-be-text",
+      "class": "recipe",
+      "description": "REC-7 requires a generative tool to be an object with name and model; a number names no tool and cannot be read as one by a consumer.",
+      "rules": ["REC-7"],
+      "patch": {
+        "recipe": {
+          "kind": "generative",
+          "tool": { "name": 7, "model": "grok_video" },
+          "prompt": "Static camera, locked.",
+          "generatedAt": "2026-11-20T08:43:00-06:00"
+        }
+      },
+      "expect": { "valid": false, "rules": ["REC-7"] }
+    },
+    {
+      "name": "recipe/generative-tool-model-must-be-text",
+      "class": "recipe",
+      "description": "REC-7 requires name and model; a model identified only by a number is not the identifier REC-7 asks the record to carry, and both renderings read the member as text.",
+      "rules": ["REC-7"],
+      "patch": {
+        "recipe": {
+          "kind": "generative",
+          "tool": { "name": "higgsfield", "model": 7 },
+          "prompt": "Static camera, locked.",
+          "generatedAt": "2026-11-20T08:43:00-06:00"
+        }
+      },
+      "expect": { "valid": false, "rules": ["REC-7"] }
     }
   ]
 }

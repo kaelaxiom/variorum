@@ -1,6 +1,50 @@
 # HANDOFF
 
-## Last session — 2026-12-01 (second run: the `null` audit closed, and the red that was a count)
+## Last session — 2026-12-02 (second run: the uncommitted schema work verified and committed)
+
+**Did:** performed the commit and push the previous run documented but did not make, after re-verifying the tree and re-measuring the two sweeps its ADR cites — and corrected the one sentence the re-measurement found imprecise.
+
+- **Re-verified before committing.** Nothing in the tree needed repair: 289 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (7 skipped, 282 run); `conform --coverage --verbose` 267/267 PASS, 110/152 rules referenced, 43 exempt, 0 uncovered, profile 199 + 14 + 43 + 11 = 267 with 86 run and 181 skipped under `core`-and-no-bridge; all seven examples validate; `variorum 0.16.0 (spec 0.1)`.
+- **The `HEAD` sweep re-measured from an exported tree, not inherited.** `git archive HEAD` into the scratch directory, the ADR's mutation script re-run with `jsonschema` 4.26: **14,885 mutations over 69 bases, 1,535 records the tool accepted and the schema rejected** — exactly the ADR's numbers.
+- **The "twelve accept vectors" sentence was imprecise, and is corrected.** The `HEAD` schema accepts all 69 accept vectors its own suite ships (0 rejected); the twelve rejected outright are the twelve *new* accepts added here, each pinning a freedom it had taken away. Verified by running the `HEAD` schema against the working tree's 81 accept vectors: exactly those twelve fail, and no other. ADR-0025, CHANGELOG (`Added` and `Fixed`), STATE, MEMORY, HANDOFF and SESSION now say so.
+- **The mutation test was proved to bite again.** `artifact.name`'s `{"type": "string", "minLength": 1}` put back with the working tree's schema backed up first: both `SchemaMutationTests` failed, naming `identity/artifact-name-is-informational: 7 is not of type 'string'`; the file was restored and `cmp` reported it byte for byte.
+- **A commit that had not happened is no longer claimed.** The previous run's HANDOFF and SESSION entries ended "commit and push"; `git log` showed no such commit. Both sentences now say the run ended before `git add` and name this session as the one that performed it.
+- **Committed and pushed.** No schema, tool, vector or test was authored in this session: the commit is the previous run's tree plus these corrections.
+
+**Verified:** 289 tests OK with `jsonschema` 4.26 (no skips) and OK without it (7 skipped, 282 run); `conform --coverage` 267/267 PASS, 110/152 rules referenced, 43 exempt, 0 uncovered; seven examples validate; the re-measured sweep reports 14,885 mutations / 1,535 findings at `HEAD` and 17,459 mutations / 0 findings in the working tree.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **Four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string" — the schema is presence-only for three of them so 0.1 keeps accepting what it accepted, while the tool reads `name` and `model` as text because a number identifies nothing; and whether `REC-7`'s `model` should be typed in the schema, which today requires it but leaves it untyped. A fifth, smaller one: a JSON number with a zero fractional part (`"sequence": 1.0`) is an integer to JSON Schema draft 2020-12 and a float to the tool, so the schema accepts what `SCH-8` rejects; the difference is documented, not expressed.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9` remain exempt from the suite by design: a vector describes one record and carries no key. `variorum verify` is where the comparison is performed, and the exemption says so.
+- `CON-5`/`CON-6` live in §7.3 and stay outside the coverage contract's 152; counting them would be an ADR and a re-derivation of every coverage number.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-02 (the schema's assertions measured against every mutation of every accept vector)
+
+**Did:** finished the work the previous run left uncommitted — the schema and the tool made to agree wherever a rule says something and to say nothing wherever no rule does — and made the measurement permanent. The tree held the schema, the tool, twenty-two vectors and eleven tests; it had no ADR, no changelog, no session documents and no commit.
+
+- **What the previous run had measured, now verified from scratch.** At `HEAD` the two renderings disagreed in the direction `CON-30` forbids: with every member of every accept vector overwritten by a value of each JSON type, 1,535 mutated records were accepted by the tool and rejected by the schema, and the `HEAD` schema rejected outright the twelve new accept vectors — each one pinning a freedom it had taken away. Over eight hand-built bases (both C2PA locations, a hybrid pipeline, every recipe kind) the count was 443 over 3,295 mutations. After the corrections: **0** in both sweeps, and **17,459 mutations over 81 accept bases** run green.
+- **The principle, written down in [ADR-0025](../docs/adr/ADR-0025-a-schema-assertion-needs-a-rule-behind-it.md):** an assertion in the published schema must be a rendering of a rule. Assertions no rule backs were deleted — `artifact.name`'s type, `producer.software`'s object, `tool.version`/`model`/`snapshot`, `seed`, `parameters`, `environment`, `steps`, `note`, `reason`, `supersededBy` outside supersession, `extensions`' key pattern, `recipe.tool` outside the two kinds that have a rule — and each property keeps a `description` saying why it asserts nothing. Where a rule *does* state a shape, the tool was the rendering that moved: `REC-4` (`source.ref`, `source.digest`), `REC-7` (`name`, `model` as text), `REC-9` (`prompt` wherever it appears), `REC-14` (`ref`, `role` as non-empty strings), `STA-10` (a transition naming a value outside §5.2), plus the last three `null` members of ADR-0024's family (`SEM-5`, `SPDX-4`, `CYC-5`) and `SCH-3`'s other branch (`version: null` is present under a named scheme).
+- **The permanent test, and the proof it bites.** `tests/test_schema_vectors.py::SchemaMutationTests` (two tests) uses every accept vector as a base and asserts that a record the tool accepts is accepted by the schema; 0.8 s, skipped without `jsonschema`. Putting `artifact.name`'s type back by hand failed both tests by name; the schema was restored byte for byte.
+- **The count test was red first, by design.** Twelve groups grew; `VectorCountClaimTests` named every row, and the table plus `README.md`'s total were recomputed from the files — the lesson the previous session wrote into MEMORY, working as intended.
+- **Coverage moved by one, and it is a gain:** 109/152 → 110/152, because `identity/artifact-name-is-informational` is the first vector `ID-6` has ever had. `SCHEMA_ENFORCED` stays at 68: no rule was added or removed, so ADR-0021's arithmetic is untouched.
+- CHANGELOG (`Added`, `Changed`, `Fixed`), STATE, SESSION and MEMORY updated. **The run ended before `git add`:** the next session re-measured both sweeps, corrected this entry's "twelve accept vectors" to say they are the twelve *added* accepts, and performed the commit and push.
+
+**Verified:** 289 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (7 skipped, 282 run); `conform --coverage --verbose` 267/267 PASS, 110/152 rules referenced, 43 exempt, 0 uncovered, profile 199 + 14 + 43 + 11 = 267 with 86 run and 181 skipped under `core`-and-no-bridge; all seven examples validate; the two sweeps report 0 records the tool accepts and the schema rejects.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **Four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string" — the schema is presence-only for three of them so 0.1 keeps accepting what it accepted, while the tool reads `name` and `model` as text because a number identifies nothing; and whether `REC-7`'s `model` should be typed in the schema, which today requires it but leaves it untyped. A fifth, smaller one: a JSON number with a zero fractional part (`"sequence": 1.0`) is an integer to JSON Schema draft 2020-12 and a float to the tool, so the schema accepts what `SCH-8` rejects; the difference is documented, not expressed.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9` remain exempt from the suite by design: a vector describes one record and carries no key. `variorum verify` is where the comparison is performed, and the exemption says so.
+- `CON-5`/`CON-6` live in §7.3 and stay outside the coverage contract's 152; counting them would be an ADR and a re-derivation of every coverage number.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-01 (second run: the `null` audit closed, and the red that was a count)
 
 **Did:** closed the audit the previous run measured and the previous handoff left red and uncommitted — every "when present" rule in the reference tool read an explicit `null` as silence — after finding that the seven failures were not seven defects but one count test with seven subtests.
 

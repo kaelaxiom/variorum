@@ -27,7 +27,9 @@
         },
         "size": { "type": "integer", "minimum": 0 },
         "mediaType": { "type": "string", "pattern": "^[A-Za-z0-9!#$&\\-^_.+]+/[A-Za-z0-9!#$&\\-^_.+]+$" },
-        "name": { "type": "string", "minLength": 1 }
+        "name": {
+          "description": "ID-6: informational. The rule constrains what a consumer may do with the name — never use it as an identifier — and states no shape, so this schema asserts none (ADR-0025)."
+        }
       }
     },
     "scheme": {
@@ -50,8 +52,15 @@
               "not": { "const": "none" },
               "description": "SCH-2: a lowercase name. The reserved table in spec/02-scheme.md is informative; any other name is opaque to consumers. `none` is excluded from this branch so that SCH-3's 'no version' form is the only one it can take."
             },
-            "version": { "type": "string", "minLength": 1 },
-            "authority": { "type": "string", "format": "uri", "pattern": "^[a-z][a-z0-9+.-]*://" },
+            "version": {
+              "description": "SCH-3: required on this branch and forbidden on the `none` branch, by key presence (§4: a written null is present). SCH-7 calls it the version string and leaves its content opaque to Variorum; no rule states a type, so this schema asserts none (ADR-0025)."
+            },
+            "authority": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[\\S]+$",
+              "description": "SCH-4: an absolute URI identifying the definition of the scheme. The pattern is the reference tool's URI_PATTERN, the same expression REC-4 uses for a repository URI; `format` is an annotation here."
+            },
             "sequence": { "type": "integer", "minimum": 0 }
           }
         }
@@ -79,7 +88,9 @@
               "relation": {
                 "enum": ["generation", "revision", "edit", "render", "transcode", "fork", "restore", "derivation"]
               },
-              "note": { "type": "string" }
+              "note": {
+                "description": "No rule defines this member. LIN-3 and LIN-4 shape a parent's `id` and `relation`; a note is free-form context, so the schema documents it and asserts nothing (ADR-0025)."
+              }
             }
           }
         }
@@ -90,18 +101,25 @@
       "required": ["kind"],
       "properties": {
         "kind": { "enum": ["manual", "build", "generative", "hybrid"] },
-        "tool": {
-          "oneOf": [
-            { "$ref": "#/$defs/tool" },
-            { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/tool" } }
-          ]
-        },
         "source": {
           "type": "object",
           "properties": {
-            "ref": { "type": "string" },
-            "commit": { "type": "string" },
-            "digest": { "type": "string" }
+            "ref": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[\\S]+$",
+              "description": "REC-4: a repository URI. The pattern is the reference tool's URI_PATTERN; the schema asserts it here because REC-4 says what the member is, not merely that it exists."
+            },
+            "commit": {
+              "description": "REC-4 names `commit` as an optional sibling of `ref` and states no shape for it; the repository's own revision identifier is opaque to Variorum, so the schema asserts nothing (ADR-0025)."
+            },
+            "digest": {
+              "type": "string",
+              "anyOf": [
+                { "pattern": "^urn:variorum:sha256:[0-9a-f]{64}$" },
+                { "pattern": "^sha256:[0-9a-f]{64}$" }
+              ],
+              "description": "REC-4: a Variorum id or a `sha256:` digest of the source archive. The two patterns are the reference tool's ID_PATTERN and DIGEST_PATTERN."
+            }
           },
           "anyOf": [{ "required": ["ref"] }, { "required": ["digest"] }]
         },
@@ -112,8 +130,12 @@
           "pattern": "\\S",
           "description": "REC-24: the name the provider uses for the field whose value 'prompt' holds (REC-23), for example 'lyrics'. It must hold a visible character — whitespace is not a field name — and it cannot appear without 'prompt'; its absence means the mapping is unspecified, not that the generator has a single field."
         },
-        "seed": { "type": ["integer", "string"] },
-        "parameters": { "type": "object" },
+        "seed": {
+          "description": "REC-10 is a SHOULD and states no value space: a seed is whatever the generator accepts, and a record that recommends one is not a record this schema may reject (CON-8, ADR-0005)."
+        },
+        "parameters": {
+          "description": "REC-11 is a SHOULD — it recommends recording every parameter that affects the output — and states no shape; REC-22's `parameters.normalization` describes the member a content-deterministic recipe uses. Unasserted here for the same reason as `determinism` (CON-8, ADR-0025)."
+        },
         "inputs": {
           "type": "array",
           "items": {
@@ -136,8 +158,12 @@
         "determinism": {
           "description": "REC-12: SHOULD be one of none, seeded, content or full (see spec/04-recipe.md). Deliberately unconstrained here: a SHOULD is not a validity rule, and an enum or a type would turn an unrecognised grade into a schema rejection the specification does not authorise (CON-8, ADR-0005)."
         },
-        "environment": { "type": "object" },
-        "steps": { "type": "array", "items": { "type": "string" } },
+        "environment": {
+          "description": "The specification shows this member in its build example (spec/04-recipe.md §4.2) and states no rule for it. It is free-form context, so the schema documents it and asserts nothing (ADR-0025)."
+        },
+        "steps": {
+          "description": "REC-18 grants a permission — a `manual` recipe MAY be limited to `steps` as an array of strings — without obliging a producer. A permission is not a validity rule, so the schema does not reject another shape (CON-8's reasoning, ADR-0025)."
+        },
         "stages": {
           "type": "array",
           "minItems": 1,
@@ -160,11 +186,33 @@
       "allOf": [
         {
           "if": { "properties": { "kind": { "const": "build" } }, "required": ["kind"] },
-          "then": { "required": ["source", "tool"] }
+          "then": {
+            "description": "REC-3 requires a build recipe to identify the toolchain, so `tool` is typed only here: outside a build or a generative recipe no rule shapes it (ADR-0025).",
+            "required": ["source", "tool"],
+            "properties": {
+              "tool": {
+                "oneOf": [
+                  { "$ref": "#/$defs/tool" },
+                  { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/tool" } }
+                ]
+              }
+            }
+          }
         },
         {
           "if": { "properties": { "kind": { "const": "generative" } }, "required": ["kind"] },
-          "then": { "required": ["tool", "prompt"] }
+          "then": {
+            "description": "REC-7 requires a generative recipe's tool to be an object with `name` and `model`; both members are required here, while only `name` is given a type (see $defs/tool).",
+            "required": ["tool", "prompt"],
+            "properties": {
+              "tool": {
+                "allOf": [
+                  { "$ref": "#/$defs/tool" },
+                  { "required": ["name", "model"] }
+                ]
+              }
+            }
+          }
         },
         {
           "if": { "properties": { "kind": { "const": "hybrid" } }, "required": ["kind"] },
@@ -199,16 +247,29 @@
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
                 "description": "CORE-6/STA-5: an explicit-offset timestamp, asserted by the pattern (see `created`)."
               },
-              "reason": { "type": "string" }
+              "reason": {
+                "description": "No rule defines this member. STA-4 requires a transition's `from`, `to`, `actor` and `at`; a reason is free-form context, so the schema documents it and asserts nothing (ADR-0025)."
+              }
             }
           }
         },
-        "supersededBy": { "type": "string", "pattern": "^urn:variorum:sha256:[0-9a-f]{64}$" }
+        "supersededBy": {
+          "description": "STA-12: required, and a Variorum id, only when `current` is `superseded` — see this object's `allOf`. Outside that state it is unspecified context, and no rule shapes it."
+        }
       },
       "allOf": [
         {
           "if": { "properties": { "current": { "const": "superseded" } }, "required": ["current"] },
-          "then": { "required": ["supersededBy"] }
+          "then": {
+            "required": ["supersededBy"],
+            "properties": {
+              "supersededBy": {
+                "type": "string",
+                "pattern": "^urn:variorum:sha256:[0-9a-f]{64}$",
+                "description": "STA-12: the Variorum id of the artifact that replaced this one."
+              }
+            }
+          }
         }
       ]
     },
@@ -220,10 +281,7 @@
     },
     "extensions": {
       "type": "object",
-      "propertyNames": {
-        "pattern": "^([A-Za-z0-9.-]+:)?[A-Za-z0-9._-]+$",
-        "description": "CORE-10 recommends a '<prefix>:<name>' form but does not require it; the prefix is optional in this pattern so that a warning is not turned into a schema rejection."
-      },
+      "description": "CORE-9: an object whose keys are extension identifiers. CORE-10 recommends a '<prefix>:<name>' form and a charset for it, but it is a SHOULD, so no key shape is asserted: a key outside the recommendation must remain valid, with a warning from the reference tool.",
       "properties": {
         "variorum:conformance": {
           "type": "array",
@@ -431,11 +489,7 @@
         "name": { "type": "string", "minLength": 1 },
         "kind": { "enum": ["human", "organization", "software"] },
         "software": {
-          "type": "object",
-          "properties": {
-            "name": { "type": "string" },
-            "version": { "type": "string" }
-          }
+          "description": "ID-12: a SHOULD — when the producer is software, this member SHOULD identify it by name and version. A SHOULD violation is not a rejection (CON-8), so the schema documents the recommended shape and asserts nothing; the reference tool warns when it is missing or malformed."
         }
       }
     },
@@ -444,9 +498,15 @@
       "required": ["name"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
-        "version": { "type": "string" },
-        "model": { "type": "string" },
-        "snapshot": { "type": "string" }
+        "version": {
+          "description": "REC-5: a SHOULD identify each tool by name and version, and no rule states a value space, so a record that recommends one is not a record this schema may reject (CON-8, ADR-0005)."
+        },
+        "model": {
+          "description": "REC-7 requires a generative tool to carry `model`; the rule states presence, not a value space, and the reference tool requires a non-empty value. No type is asserted here for the same reason as `version`."
+        },
+        "snapshot": {
+          "description": "REC-8: a SHOULD identify the exact model snapshot or revision. A SHOULD is not a validity rule, so the schema does not reject another shape (CON-8, ADR-0005)."
+        }
       }
     },
     "attestation": {

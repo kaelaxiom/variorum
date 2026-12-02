@@ -361,6 +361,139 @@ class ValidationTests(unittest.TestCase):
             "STA-10",
         )
 
+    def test_a_transition_must_name_two_states(self) -> None:
+        """STA-10 applies to a value that is not a state: §5.4 cannot list it."""
+        for member, value in (("from", "started"), ("to", "shipped"), ("to", None)):
+            with self.subTest(member=member, value=value):
+                transition = {
+                    "from": "draft",
+                    "to": "candidate",
+                    "actor": {"name": "a"},
+                    "at": "2026-11-22T12:00:00-06:00",
+                }
+                transition[member] = value
+                self.assert_rejected(
+                    record_with(state={"current": "candidate", "transitions": [transition]}),
+                    "STA-10",
+                )
+
+    def test_the_successor_is_shaped_only_by_supersession(self) -> None:
+        """STA-12 constrains supersededBy only when current is superseded."""
+        self.assert_accepted(
+            record_with(state={"current": "draft", "transitions": [], "supersededBy": "not-an-id"})
+        )
+
+    # Recipe shapes the sweep found unenforced (ADR-0025) ----------------- #
+
+    def test_source_ref_must_be_a_repository_uri(self) -> None:
+        """REC-4 says what ref is, not merely that the key exists."""
+        for ref in ("./checkout", "", "not a uri", 7, None, [], {}):
+            with self.subTest(ref=ref):
+                self.assert_rejected(
+                    record_with(recipe={"kind": "build", "source": {"ref": ref}, "tool": {"name": "make"}}),
+                    "REC-4",
+                )
+        self.assert_accepted(
+            record_with(recipe={
+                "kind": "build",
+                "source": {"ref": "https://github.com/cazucito/variorum"},
+                "tool": {"name": "make"},
+            })
+        )
+
+    def test_source_digest_must_be_an_id_or_a_digest(self) -> None:
+        """REC-4 bounds the digest to a Variorum id or a sha256: digest."""
+        for digest in ("a" * 64, "sha256:" + "A" * 64, "", 7, None):
+            with self.subTest(digest=digest):
+                self.assert_rejected(
+                    record_with(recipe={"kind": "build", "source": {"digest": digest}, "tool": {"name": "make"}}),
+                    "REC-4",
+                )
+        for digest in ("sha256:" + "a" * 64, "urn:variorum:sha256:" + "a" * 64):
+            with self.subTest(digest=digest):
+                self.assert_accepted(
+                    record_with(recipe={"kind": "build", "source": {"digest": digest}, "tool": {"name": "make"}})
+                )
+
+    def test_source_commit_has_no_shape(self) -> None:
+        """REC-4 names commit and states nothing about its value."""
+        self.assert_accepted(
+            record_with(recipe={
+                "kind": "build",
+                "source": {"ref": "https://github.com/cazucito/variorum", "commit": 1234567},
+                "tool": {"name": "make"},
+            })
+        )
+
+    def test_prompt_outside_generation_is_still_one_field(self) -> None:
+        """REC-9 forbids a concatenation wherever prompt appears."""
+        self.assert_rejected(
+            record_with(recipe={"kind": "manual", "steps": ["a"], "prompt": ["one", "two"]}),
+            "REC-9",
+        )
+        self.assert_accepted(record_with(recipe={"kind": "manual", "steps": ["a"], "prompt": "one field"}))
+
+    def test_input_role_must_be_a_non_empty_string(self) -> None:
+        for role in ("", 7, None, True, []):
+            with self.subTest(role=role):
+                self.assert_rejected(
+                    record_with(recipe={
+                        "kind": "build",
+                        "source": {"ref": "https://github.com/cazucito/variorum"},
+                        "tool": {"name": "make"},
+                        "inputs": [{"ref": "https://example.com/in.png", "role": role}],
+                    }),
+                    "REC-14",
+                )
+
+    def test_generative_tool_name_and_model_must_be_text(self) -> None:
+        """REC-7 asks for an object with name and model; a number names nothing."""
+        for tool in (
+            {"name": 7, "model": "m"},
+            {"name": "n", "model": 7},
+            {"name": "", "model": "m"},
+            {"name": "n", "model": ""},
+            {"name": "n"},
+            {"model": "m"},
+        ):
+            with self.subTest(tool=tool):
+                self.assert_rejected(
+                    record_with(recipe={
+                        "kind": "generative",
+                        "tool": tool,
+                        "prompt": "p",
+                        "generatedAt": "2026-11-22T12:00:00-06:00",
+                    }),
+                    "REC-7",
+                )
+        self.assert_accepted(record_with(recipe={
+            "kind": "generative",
+            "tool": {"name": "n", "model": "m"},
+            "prompt": "p",
+            "generatedAt": "2026-11-22T12:00:00-06:00",
+        }))
+
+    def test_tool_version_is_only_a_recommendation(self) -> None:
+        """REC-5 is a SHOULD and states no type: a numeric version is not a rejection."""
+        self.assert_accepted(
+            record_with(recipe={
+                "kind": "build",
+                "source": {"ref": "https://github.com/cazucito/variorum"},
+                "tool": {"name": "make", "version": 4.4},
+            })
+        )
+
+    def test_a_scheme_version_written_as_null_is_present(self) -> None:
+        """SCH-3 asks for the member; §4 makes the key the presence test."""
+        self.assert_accepted(record_with(scheme={"name": "x-demo", "version": None}))
+        self.assert_rejected(record_with(scheme={"name": "x-demo"}), "SCH-3")
+
+    def test_software_identification_is_only_a_recommendation(self) -> None:
+        self.assert_warning(
+            record_with(producer={"name": "hermes-agent", "kind": "software", "software": "hermes 0.21.7"}),
+            "ID-12",
+        )
+
     # Attestation -------------------------------------------------------- #
 
     def test_unknown_algorithm_is_rejected(self) -> None:
@@ -462,8 +595,10 @@ class SemverBridgeTests(unittest.TestCase):
     def test_tag_must_end_with_the_precedence_part(self) -> None:
         rejected = record_with(extensions={"variorum:semver": {"tag": "v1.4.1"}})
         self.assert_rejected(rejected, "SEM-5")
-        empty = record_with(extensions={"variorum:semver": {"tag": ""}})
-        self.assert_rejected(empty, "SEM-5")
+        # A written null is a present tag and not a string (§4, ADR-0024).
+        for tag in ("", None):
+            with self.subTest(tag=tag):
+                self.assert_rejected(record_with(extensions={"variorum:semver": {"tag": tag}}), "SEM-5")
         for tag in ("v1.4.2", "course/v1.4.2", "release-1.4.2"):
             with self.subTest(tag=tag):
                 self.assert_accepted(record_with(extensions={"variorum:semver": {"tag": tag}}))
@@ -742,6 +877,7 @@ class SpdxBridgeTests(unittest.TestCase):
             "SPDXRef-File+hello",                        # '+' is allowed in DocumentRef, not here
             "spdxref-file-hello",                        # the prefix is case-sensitive
             42,
+            None,                                        # a written null is present (§4, ADR-0024)
         ):
             with self.subTest(element=value):
                 self.assert_rejected(self.claimed(element=value), "SPDX-4")
@@ -1069,7 +1205,7 @@ class CyclonedxBridgeTests(unittest.TestCase):
         self.assert_accepted(self.claimed(revision=2))
 
     def test_component_must_be_a_non_empty_bom_ref(self) -> None:
-        for value in ("", 42, [], "urn:cdx:4298455f-c8de-4904-8e85-3fa0d1f5334d/1#pkg:generic/hello.txt"):
+        for value in ("", 42, [], None, "urn:cdx:4298455f-c8de-4904-8e85-3fa0d1f5334d/1#pkg:generic/hello.txt"):
             with self.subTest(component=value):
                 self.assert_rejected(self.claimed(component=value), "CYC-5")
         self.assert_accepted(self.claimed(component="pkg:generic/Hello.World@1.0"))
@@ -1379,7 +1515,7 @@ class ProvBridgeTests(unittest.TestCase):
             lineage={"parents": [{"id": "urn:variorum:sha256:" + "c" * 64, "relation": "revision"}]},
             recipe={
                 "kind": "build",
-                "source": {"ref": {"uri": "https://github.com/cazucito/variorum", "commit": "0" * 40}},
+                "source": {"ref": "https://github.com/cazucito/variorum", "commit": "0" * 40},
                 "tool": {"name": "printf", "version": "1.0"},
             },
             state={

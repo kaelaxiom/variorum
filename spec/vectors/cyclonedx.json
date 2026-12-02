@@ -346,6 +346,27 @@
       }
     },
     {
+      "name": "cyclonedx/component-must-not-be-null",
+      "class": "core",
+      "bridge": "variorum:cyclonedx",
+      "description": "CYC-5 shapes component when present: a written null is a bom-ref that is not a non-empty string, not the silence of a claim that names no component.",
+      "rules": ["CYC-5"],
+      "patch": {
+        "extensions": {
+          "variorum:cyclonedx": {
+            "specVersion": "1.7",
+            "serialNumber": "urn:uuid:4298455f-c8de-4904-8e85-3fa0d1f5334d",
+            "revision": 1,
+            "component": null
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["CYC-5"]
+      }
+    },
+    {
       "name": "cyclonedx/a-record-without-the-claim-says-nothing",
       "class": "core",
       "description": "An artifact that happens to be listed in a BOM, recorded without the claim, says nothing about that BOM: silence is not a denial.",

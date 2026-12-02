@@ -192,6 +192,24 @@
       "rules": ["LIN-1"],
       "patch": { "lineage": null },
       "expect": { "valid": false, "rules": ["LIN-1"] }
+    },
+    {
+      "name": "lineage/parent-note-is-free-form",
+      "class": "lineage",
+      "description": "LIN-3 and LIN-4 shape a parent's id and relation; the note is context no rule defines, so a record that writes it as an object is conformant and the schema must not reject it (CON-30).",
+      "rules": ["LIN-3", "LIN-4"],
+      "patch": {
+        "lineage": {
+          "parents": [
+            {
+              "id": "urn:variorum:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "relation": "revision",
+              "note": { "ticket": "PROJ-1" }
+            }
+          ]
+        }
+      },
+      "expect": { "valid": true }
     }
   ]
 }

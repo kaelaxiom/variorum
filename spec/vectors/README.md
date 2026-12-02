@@ -12,20 +12,20 @@ python3 tools/variorum.py conform --coverage
 
 | File | Group | Rules | Vectors |
 |---|---|---|---|
-| `core.json` | record shape, version, timestamps, extensions | CORE-1…CORE-10 | 10 |
-| `identity.json` | digest, identifier, producer | ID-1…ID-12 | 17 |
-| `scheme.json` | scheme name, version, authority, sequence | SCH-1…SCH-10 | 15 |
-| `lineage.json` | parents, relations, acyclicity | LIN-1…LIN-8 | 12 |
-| `recipe.json` | manual, build, generative, hybrid | REC-1…REC-19, REC-22…REC-24 | 32 |
-| `state.json` | lifecycle values and transitions | STA-1…STA-12 | 24 |
+| `core.json` | record shape, version, timestamps, extensions | CORE-1…CORE-10 | 11 |
+| `identity.json` | digest, identifier, producer | ID-1…ID-12 | 19 |
+| `scheme.json` | scheme name, version, authority, sequence | SCH-1…SCH-10 | 17 |
+| `lineage.json` | parents, relations, acyclicity | LIN-1…LIN-8 | 13 |
+| `recipe.json` | manual, build, generative, hybrid | REC-1…REC-19, REC-22…REC-24 | 42 |
+| `state.json` | lifecycle values and transitions | STA-1…STA-12 | 27 |
 | `attestation.json` | signature shape, canonical bytes | ATT-1…ATT-7 | 11 |
 | `conformance.json` | the declaration itself | CON-5, CON-6, CORE-7 | 8 |
-| `semver.json` | the SemVer bridge, opt-in per record | SEM-1…SEM-5, SEM-7 | 19 |
+| `semver.json` | the SemVer bridge, opt-in per record | SEM-1…SEM-5, SEM-7 | 20 |
 | `c2pa.json` | the C2PA bridge, opt-in per record | C2P-1…C2P-6 | 17 |
 | `swhid.json` | the SWHID bridge, opt-in per record | SWH-1…SWH-6 | 32 |
-| `spdx.json` | the SPDX bridge, opt-in per record | SPDX-1…SPDX-6 | 18 |
+| `spdx.json` | the SPDX bridge, opt-in per record | SPDX-1…SPDX-6 | 19 |
 | `prov.json` | the PROV bridge, opt-in per record | PROV-1…PROV-3 | 12 |
-| `cyclonedx.json` | the CycloneDX bridge, opt-in per record | CYC-1…CYC-7 | 18 |
+| `cyclonedx.json` | the CycloneDX bridge, opt-in per record | CYC-1…CYC-7 | 19 |
 | `exemptions.json` | rules no record can decide, with reasons | — | — |
 | `fixtures/` | real bytes for the digest rules | — | — |
 
