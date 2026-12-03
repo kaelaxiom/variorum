@@ -917,3 +917,40 @@ Finish the work the previous run left green but undocumented: nine tests compari
 - Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
 - The four 0.2 questions in ADR-0025, unchanged: `ID-6`, `SCH-3`, `ID-10` and `REC-7` stating "string"; `REC-7`'s `model` typed in the schema; and the `1.0` integer question.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+# SESSION — 2026-12-03 (second run: the coverage line, made to add up)
+
+## Objective
+
+Audit the conformance report against its own denominator — the coverage line, the exemption list and the rule families behind them — and close whatever the audit found, without touching a normative rule.
+
+## Done
+
+- **Found the defect by adding up a sentence nobody had added up.** `conform --coverage` printed `110/152 rules referenced, 43 exempt, 0 uncovered`. Three correct counts, one impossible statement: 110 + 43 = 153 for 152 defined rules. `coverage_report` derived each count from a different expression — `len(defined & referenced)`, `len(set(exemptions) & defined)`, `defined - referenced - set(exemptions)` — so a rule that is both cited by a vector and listed as exempt was counted in both, and the subtraction that produces `uncovered` could not notice an overlap.
+- **Named the overlap and dated it.** `ID-6` was listed as exempt with the reason "an obligation on consumers, which no record can demonstrate" and cited by `identity/artifact-name-is-informational`, the accept vector [ADR-0025](../docs/adr/ADR-0025-a-schema-assertion-needs-a-rule-behind-it.md) added as the first vector that rule ever had. Since that commit the reason was false: a record decides `ID-6`, by accepting a non-text `artifact.name` that the schema must not reject (`CON-30`).
+- **Made the three counts a partition.** `listed = set(exemptions) & defined`, `exempted = listed - referenced`, `contradicted = sorted(listed & referenced)`, `uncovered = defined - referenced - listed`, so `covered + exempt + uncovered == len(defined)` by construction. A contradicted entry is a `CON-25` issue naming the rule — the rule whose premise ("why no record can decide it") a vector falsifies. No rule id added; `CON` rules are outside the 152, so the coverage contract's denominator does not move.
+- **Removed `ID-6` from `exemptions.json`** (43 → 42 entries). The line now reads `110/152 rules referenced, 42 exempt, 0 uncovered` and adds up.
+- **Moved the prose with the tool, without a new rule.** `spec/07-conformance.md` §7.5 names the second failure mode of `--coverage` and cites ADR-0026; §7.6 states that the counts partition the denominator and that an accept vector references a rule exactly as a reject does. `spec/vectors/README.md` step 4 states the retirement duty where a contributor adds an exemption.
+- **[ADR-0026](../docs/adr/ADR-0026-an-exemption-a-vector-decides-is-stale.md)** records the four options and why the partition-plus-check is the only one that keeps the reason true at the moment it stops being true.
+- **Two tests, both proved to bite.** `test_the_coverage_line_accounts_for_every_rule` parses the printed line, checks its denominator against `spec_rule_ids` and asserts the sum. `test_an_exemption_a_vector_decides_fails_under_con_25` builds the contradiction on a copy of the shipped list and asserts one `CON-25` issue naming the rule plus an exempt count equal to the listed rules no vector cites. Restoring the real stale `ID-6` entry failed the suite naming `ID-6`; reverting the summary to `len(listed)` failed the arithmetic test with `153 != 152`. Both files restored from the scratch directory; `git diff` then held only the intended edits.
+- **Docs:** CHANGELOG `Fixed`, ADR-0025's present-tense "43 exempt" annotated, STATE (tool 0.16.1, 302 tests, 42 exempt, a verification bullet), HANDOFF, MEMORY, this entry.
+
+## Verified
+
+- 302 unit tests OK with `jsonschema` 4.26 (no skips; installed in a throwaway venv under the scratch directory, because no interpreter on the host carries the package) and OK without it (7 skipped, 295 run).
+- `conform --coverage --verbose` 267/267 PASS, 110/152 rules referenced, 42 exempt, 0 uncovered.
+- All seven examples under `examples/*/*.variorum.json` validate; `variorum 0.16.1 (spec 0.1)`.
+
+## Decisions
+
+- **An exemption is a claim with a falsifier, not a note.** The list says "no record can decide this rule"; a vector that cites the rule is the falsifier, and the check reports it at the moment the vector lands. Leaving the overlap visible in the line was refused because the line then cannot reconcile, and a report nobody can add up is the class `CON-29` already forbids one level down.
+- **`CON-25` is the rule to cite, and no new identifier was invented.** The check does not add an obligation: it reads the one the rule already states. Adding a `CON-31` would have grown the conformance section for a defect that is a stale entry, not a missing rule.
+- **An accept vector decides a rule.** `ID-6`'s only vector is an accept; coverage counted it from the day it landed. "Decide" in `CON-25` cannot mean "only a reject decides", or an accept that pins a freedom would count for nothing.
+- **No exemption-audit script was written.** The remaining 42 entries were measured for one property — none is cited by a vector — and that is now the check. Whether each can be decided by a machine is a separate judgement per rule (a consumer command, a graph vector, a fixture) and was left as an open item rather than half-done here.
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- An exemption audit rule by rule: whether any of the 42 remaining entries could now be decided by a machine.

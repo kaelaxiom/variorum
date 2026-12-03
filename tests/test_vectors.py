@@ -132,6 +132,46 @@ class CoverageTests(unittest.TestCase):
         _summary, coverage_errors = variorum.coverage_report(vectors, ROOT / "spec", exemptions)
         self.assertEqual(coverage_errors, [])
 
+    def test_the_coverage_line_accounts_for_every_rule(self) -> None:
+        """Referenced + exempt + uncovered must partition the defined rules.
+
+        The three counts were once independent answers to three questions, so a
+        rule could be both cited by a vector and listed as exempt and the line
+        still read `0 uncovered` — 110 + 43 over a denominator of 152. A report
+        whose parts can exceed its denominator is hiding an overlap (ADR-0026).
+        """
+        vectors, _errors = variorum.load_vectors(VECTORS)
+        exemptions, _exemption_errors = variorum.load_exemptions(VECTORS / "exemptions.json")
+        summary, _coverage_errors = variorum.coverage_report(vectors, ROOT / "spec", exemptions)
+        match = re.search(r"(\d+)/(\d+) rules referenced, (\d+) exempt, (\d+) uncovered", summary[0])
+        if match is None:
+            self.fail(f"the coverage line does not state its three counts: {summary[0]}")
+        covered, defined, exempt, uncovered = (int(n) for n in match.groups())
+        self.assertEqual(defined, len(variorum.spec_rule_ids(ROOT / "spec")))
+        self.assertEqual(covered + exempt + uncovered, defined, "the three counts must partition the rules")
+
+    def test_an_exemption_a_vector_decides_fails_under_con_25(self) -> None:
+        """A rule a vector cites is decided by that record, so the reason is false.
+
+        This is how `ID-6`'s stale exemption was found: ADR-0025 gave the rule
+        its first vector (`identity/artifact-name-is-informational`) and left
+        the exemption standing, which made the coverage line add up to 153 for
+        152 rules without any single count being wrong.
+        """
+        vectors, _errors = variorum.load_vectors(VECTORS)
+        exemptions, _exemption_errors = variorum.load_exemptions(VECTORS / "exemptions.json")
+        cited = sorted({rule for vector in vectors for rule in vector.rules if variorum.RULE_PATTERN.fullmatch(rule)})
+        self.assertTrue(cited, "the suite cites no rule at all")
+        contradicted = cited[0]
+        self.assertNotIn(contradicted, exemptions)
+        synthetic = dict(exemptions)
+        synthetic[contradicted] = "A reason long enough to pass the shape check, and false."
+        summary, errors = variorum.coverage_report(vectors, ROOT / "spec", synthetic)
+        self.assertEqual([issue.rule for issue in errors], ["CON-25"])
+        self.assertIn(contradicted, errors[0].message)
+        expected_exempt = len({rule for rule in synthetic if rule not in cited})
+        self.assertIn(f"{expected_exempt} exempt", summary[0], "a contradicted entry is not an exemption")
+
     def test_exemptions_state_a_reason(self) -> None:
         document = json.loads((VECTORS / "exemptions.json").read_text(encoding="utf-8"))
         for rule, reason in document["rules"].items():

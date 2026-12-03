@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.16.0"
+TOOL_VERSION = "0.16.1"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -2267,16 +2267,32 @@ def coverage_report(vectors: list[Vector], spec_dir: Path, exemptions: dict[str,
     Only the record rule families count: CON rules describe the suite and the
     act of conformance, so they are verified by this command rather than by a
     vector that could never decide them.
+
+    The three counts are a partition of the defined rules — each one is
+    referenced, exempt and not referenced, or neither — so they always add up
+    to the denominator. An exemption for a rule a vector cites is not one of
+    the three: its reason says no record can decide the rule while a record
+    does, which is what CON-25 forbids (ADR-0026).
     """
     defined = spec_rule_ids(spec_dir)
     referenced = {rule for vector in vectors for rule in vector.rules if RULE_PATTERN.fullmatch(rule)}
-    uncovered = sorted(defined - referenced - set(exemptions))
+    listed = set(exemptions) & defined
+    exempted = listed - referenced
+    contradicted = sorted(listed & referenced)
+    uncovered = sorted(defined - referenced - listed)
     stale_exemptions = sorted(set(exemptions) - defined)
     undefined_references = sorted(referenced - defined)
 
     issues: list[Issue] = []
     if uncovered:
         issues.append(Issue("CON-24", f"rules with no vector and no exemption: {', '.join(uncovered)}"))
+    if contradicted:
+        issues.append(
+            Issue(
+                "CON-25",
+                f"exemptions a vector already decides: {', '.join(contradicted)} — retire the exemption instead of claiming no record can decide the rule",
+            )
+        )
     if stale_exemptions:
         issues.append(Issue("CON-26", f"exemptions for rules that do not exist: {', '.join(stale_exemptions)}"))
     if undefined_references:
@@ -2284,7 +2300,7 @@ def coverage_report(vectors: list[Vector], spec_dir: Path, exemptions: dict[str,
 
     covered = len(defined & referenced)
     summary = [
-        f"coverage   {covered}/{len(defined)} rules referenced, {len(set(exemptions) & defined)} exempt, {len(uncovered)} uncovered"
+        f"coverage   {covered}/{len(defined)} rules referenced, {len(exempted)} exempt, {len(uncovered)} uncovered"
     ]
     return summary, issues
 

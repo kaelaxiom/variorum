@@ -97,7 +97,7 @@ python3 tools/variorum.py conform [--vectors <dir>] [--coverage] [--verbose]
 
 **CON-23.** The runner MUST exit `0` when every vector passes, `1` when any vector fails, and `2` when the suite itself is malformed or stale.
 
-`--coverage` additionally reports which rule identifiers of sections 00–06 and of the extension bridges under `spec/90-extensions/` are exercised by the suite and fails (exit `1`) when a rule is neither referenced nor exempted.
+`--coverage` additionally reports which rule identifiers of sections 00–06 and of the extension bridges under `spec/90-extensions/` are exercised by the suite and fails (exit `1`) when a rule is neither referenced nor exempted, or when an exemption names a rule a vector already cites — the reason would claim that no record can decide a rule one does (CON-25, [ADR-0026](../docs/adr/ADR-0026-an-exemption-a-vector-decides-is-stale.md)).
 
 **CON-29.** A conformance report MUST account for every vector in the suite: each one passed, failed or skipped, and a skipped vector MUST name whether its class or its bridge was not claimed (CON-9). A reporting implementation MAY produce the accounting on request rather than by default, but MUST NOT state a pass total without the vectors it did not run.
 
@@ -113,7 +113,7 @@ python3 tools/variorum.py conform [--vectors <dir>] [--coverage] [--verbose]
 
 **CON-27.** Coverage MUST be checked on every push by CI.
 
-The exemption list is the honest accounting of what this standard cannot verify from a file. It is expected to shrink as the tooling grows; it must never grow silently.
+The exemption list is the honest accounting of what this standard cannot verify from a file. It is expected to shrink as the tooling grows; it must never grow silently. The coverage line's three counts partition the defined rules — referenced, exempt and not referenced, or neither — so they add up to the denominator, and a rule a vector cites is referenced whether that vector accepts or rejects the record: an accept pins the freedom the rule grants.
 
 ## 7.7 What conformance does not mean
 

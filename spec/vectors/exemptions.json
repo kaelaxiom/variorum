@@ -8,7 +8,6 @@
     "CORE-13": "File-naming convention for directories holding several artifacts; it constrains names on disk, which the suite does not inspect.",
     "CORE-14": "A recommended media type for transport. It is a property of the channel, not of the record.",
     "CORE-15": "A record must not be embedded in its artifact. A file containing its own digest would have to be a fixed point of SHA-256; the rule forbids a construction that cannot exist for a conformant record.",
-    "ID-6": "The name is informational and must never be used as an identifier: an obligation on consumers, which no record can demonstrate.",
     "ID-9": "One artifact per record is structural: a record carrying several artifacts cannot satisfy ID-1, so there is no second shape to test.",
     "ID-13": "Different bytes must have different identifiers. This follows necessarily from ID-8, which derives the identifier from the digest; a record cannot violate ID-13 while satisfying ID-8.",
     "ID-14": "Consumers must not infer work-level identity from section 01. That is a prohibition on consumer behaviour, not a property of the record.",
