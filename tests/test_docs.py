@@ -18,6 +18,7 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from typing import Collection
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,6 +32,20 @@ LINK = re.compile(r"\]\(([^)\s]+)")
 CASE_LINK = re.compile(r"\]\(([a-z0-9-]+\.md)\)")
 README_JSON = re.compile(r"^```json\n(.*?)^```", re.MULTILINE | re.DOTALL)
 SKIP_DIRS = {".git", "__pycache__", ".mypy_cache", ".pytest_cache"}
+#: The first cell of a table row that names a value of a closed vocabulary.
+RULE_TABLE_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|", re.MULTILINE)
+BRIDGE_HEADING = re.compile(r"^##\s+(90\.\d+)\b", re.MULTILINE)
+BRIDGE_REFERENCE = re.compile(r"§(90\.\d+)")
+
+
+def section_of(text: str, heading: str, stop: str, label: str) -> str:
+    """The text between two anchors, or a failure that names the anchor that moved."""
+    if heading not in text:
+        raise AssertionError(f"{label}: the specification no longer holds the heading {heading!r}")
+    body = text.split(heading, 1)[1]
+    if stop not in body:
+        raise AssertionError(f"{label}: {heading!r} no longer ends before {stop!r}")
+    return body.split(stop, 1)[0]
 
 
 def markdown_files() -> list[Path]:
@@ -114,27 +129,134 @@ class CaseStudyIndexTests(unittest.TestCase):
         self.assertTrue(files, "no case studies found; Phase 3 has at least one")
 
 
-class StateVocabularyTests(unittest.TestCase):
-    """The seven states are defined once, in prose, and rendered twice in code.
+class VocabularyTableTests(unittest.TestCase):
+    """Every closed vocabulary is defined in prose and rendered again in code.
 
-    `tests/test_schema.py` compares the schema with the tool. Nothing compared
-    either with `spec/05-state.md`, where the table *defines* the vocabulary —
-    so the spec could gain or lose a value and both machine renderings would
-    keep agreeing with each other. This closes the third side of the triangle.
+    `tests/test_schema.py` compares the schema's enums with the tool's sets, and
+    `tests/test_schema_vectors.py` compares both with the records the suite
+    accepts. The side nobody compared was the specification itself, where the
+    tables *define* the values: the seven states had one test, and a scheme, a
+    relation, a recipe kind, a determinism grade, a transition, an algorithm, a
+    producer kind or a conformance level could be added to prose while both
+    machine renderings kept agreeing with each other — the same defect the
+    state-vocabulary test was written for, seven vocabularies over.
+
+    Each test reads the table a rule points at and compares it with the set the
+    reference tool enforces. All nine agreed the day they were first measured;
+    that is the cheap outcome, not the unnecessary one. A vocabulary that agrees
+    today is the one whose next edit is made in a single file.
     """
 
-    TABLE_ROW = re.compile(r"^\| `([a-z]+)` \|", re.MULTILINE)
+    def rows(self, path: str, heading: str, stop: str) -> list[str]:
+        """The first-column values of the first table under `heading`."""
+        label = f"{path} {heading}"
+        body = section_of((ROOT / path).read_text(encoding="utf-8"), heading, stop, label)
+        values = RULE_TABLE_ROW.findall(body)
+        self.assertTrue(values, f"{label}: no vocabulary rows this test can read")
+        self.assertEqual(len(values), len(set(values)), f"{label}: a value appears twice")
+        return values
 
-    def test_the_state_table_matches_the_reference_tool(self) -> None:
-        text = (ROOT / "spec" / "05-state.md").read_text(encoding="utf-8")
-        section = text.split("## 5.2 States", 1)[1].split("## 5.3", 1)[0]
-        table = self.TABLE_ROW.findall(section)
-        self.assertEqual(len(table), len(set(table)), "a state appears twice in §5.2")
-        self.assertEqual(
-            sorted(variorum.STATES),
-            sorted(table),
-            "spec/05-state.md §5.2 and tools/variorum.py define different state vocabularies",
+    def assert_vocabulary(self, values: list[str], expected: Collection[str], label: str) -> None:
+        self.assertEqual(sorted(values), sorted(expected), f"{label}: the prose and tools/variorum.py disagree")
+
+    def test_scheme_registry(self) -> None:
+        """§2.2 lists the names that carry a meaning; everything else is opaque (SCH-10)."""
+        values = self.rows("spec/02-scheme.md", "## 2.2 Scheme registry", "## 2.3")
+        self.assert_vocabulary(values, variorum.RESERVED_SCHEMES, "§2.2 scheme names")
+
+    def test_lineage_relations(self) -> None:
+        """§3.2 is the table LIN-4 requires every parent to take its relation from."""
+        values = self.rows("spec/03-lineage.md", "## 3.2 Relations", "**LIN-6.**")
+        self.assert_vocabulary(values, variorum.RELATIONS, "§3.2 lineage relations")
+
+    def test_recipe_kinds(self) -> None:
+        values = self.rows("spec/04-recipe.md", "## 4.1 The recipe object", "## 4.2")
+        self.assert_vocabulary(values, variorum.RECIPE_KINDS, "§4.1 recipe kinds")
+
+    def test_determinism_grades(self) -> None:
+        """REC-12's grades are a SHOULD: the tool warns, and the prose defines the scale."""
+        values = self.rows("spec/04-recipe.md", "## 4.3 Generative", "## 4.4")
+        self.assert_vocabulary(values, set(variorum.DETERMINISM_GRADES), "§4.3 determinism grades")
+
+    def test_state_vocabulary(self) -> None:
+        """The seven states are defined once, in prose, and rendered twice in code.
+
+        `tests/test_schema.py` compares the schema with the tool. Nothing compared
+        either with `spec/05-state.md`, where the table *defines* the vocabulary —
+        so the spec could gain or lose a value and both machine renderings would
+        keep agreeing with each other. This closes the third side of the triangle.
+        """
+        values = self.rows("spec/05-state.md", "## 5.2 States", "## 5.3")
+        self.assert_vocabulary(values, variorum.STATES, "§5.2 states")
+
+    def test_legal_transitions(self) -> None:
+        """§5.4 is STA-10's definition of a legal edge, not an illustration of it.
+
+        The state vocabulary was compared with the tool; the transition matrix,
+        which is the other half of the same section, was not. A row the tool
+        lacks would make STA-10 reject a transition the specification allows, and
+        a row the tool has would accept one it forbids.
+        """
+        body = section_of(
+            (ROOT / "spec" / "05-state.md").read_text(encoding="utf-8"),
+            "## 5.4 Legal transitions",
+            "**STA-10.**",
+            "§5.4",
         )
+        rows = re.findall(r"^\| `([a-z]+)` \| ([^|]+) \|$", body, re.MULTILINE)
+        self.assertTrue(rows, "§5.4: no transition rows this test can read")
+        edges = {name: set(re.findall(r"`([a-z]+)`", targets)) for name, targets in rows}
+        self.assertEqual(sorted(edges), sorted(variorum.STATES), "§5.4 does not give every state a row")
+        self.assertEqual(edges, variorum.LEGAL_TRANSITIONS, "§5.4 and LEGAL_TRANSITIONS disagree")
+
+    def test_attestation_algorithms(self) -> None:
+        """§6.2 names the algorithms ATT-5 treats as supported; anything else is a failure."""
+        values = self.rows("spec/06-attestation.md", "## 6.2 Algorithms", "**ATT-5.**")
+        self.assert_vocabulary(values, variorum.ALGORITHMS, "§6.2 attestation algorithms")
+
+    def test_producer_kinds(self) -> None:
+        """ID-11 names the three kinds; the list is inline, so this parses the rule."""
+        text = (ROOT / "spec" / "01-identity.md").read_text(encoding="utf-8")
+        match = re.search(r"\*\*ID-11\.\*\*(.+)", text)
+        if match is None:
+            self.fail("§1.3 no longer defines ID-11")
+        values = re.findall(r"`([a-z]+)`", match.group(1))
+        self.assertEqual(3, len(values), "ID-11 no longer lists three backticked kinds")
+        self.assert_vocabulary(values, variorum.ACTOR_KINDS, "§1.3 producer kinds")
+
+    def test_conformance_levels(self) -> None:
+        """§7.3's four levels are CONFORMANCE_CLASSES, in the order the profile prints them."""
+        values = self.rows("spec/07-conformance.md", "## 7.3 Implementation conformance", "Levels are not a ladder")
+        self.assert_vocabulary(values, variorum.CONFORMANCE_CLASSES, "§7.3 implementation levels")
+        self.assertEqual(values, list(variorum.CONFORMANCE_CLASS_ORDER), "§7.3's order is not the profile's order")
+
+
+class BridgeSectionReferenceTests(unittest.TestCase):
+    """A `§90.N` reference inside a bridge document names a section of that document.
+
+    References to the foreign standard (`§6.6.1.16`, `§5.2.2`) are not checked:
+    they are not this repository's to number, and the bridge names the document
+    it cites. The internal ones are ours, and a wrong one is the defect class
+    MEMORY records from the C2PA bridge — a citation precise enough to survive
+    review until someone follows it.
+    """
+
+    def test_every_internal_reference_resolves(self) -> None:
+        documents = sorted((ROOT / "spec" / "90-extensions").glob("*.md"))
+        self.assertGreaterEqual(len(documents), 6, "the bridge documents moved")
+        checked = 0
+        for path in documents:
+            with self.subTest(document=path.name):
+                text = path.read_text(encoding="utf-8")
+                headings = set(BRIDGE_HEADING.findall(text))
+                references = set(BRIDGE_REFERENCE.findall(text))
+                self.assertEqual(
+                    sorted(references - headings),
+                    [],
+                    f"{path.name} cites a §90 section it does not define",
+                )
+                checked += len(references)
+        self.assertGreater(checked, 0, "no bridge carries a §90 reference; the check matched nothing")
 
 
 class VectorCountClaimTests(unittest.TestCase):

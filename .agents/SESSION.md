@@ -885,3 +885,35 @@ Commit the schema/tool work the previous run left verified but uncommitted, afte
 - Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
 - The four 0.2 questions in ADR-0025, unchanged: `ID-6`, `SCH-3`, `ID-10` and `REC-7` stating "string"; `REC-7`'s `model` typed in the schema; and the `1.0` integer question.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+---
+
+# SESSION — 2026-12-03 (the vocabulary triangle, documented and committed)
+
+## Objective
+
+Finish the work the previous run left green but undocumented: nine tests comparing every closed vocabulary in `spec/` with `tools/variorum.py`, one test resolving the bridges' internal `§90.N` references, and two tests measuring `CON-11`/`CON-12` over every record the repository ships — then write the documents and commit.
+
+## Done
+
+- **The suite was re-run before anything was written.** 300 tests OK with `jsonschema` 4.26 (no skips, Hermes venv) and OK without it (7 skipped, 293 run, system Python 3.13.5); `conform --coverage --verbose` 267/267 PASS, 110/152 rules referenced, 43 exempt, 0 uncovered; seven examples validate, the `software-tools-inventory` record with its known `REC-5` warning; `variorum 0.16.0 (spec 0.1)`.
+- **Two of the new tests were proved to bite, not only to pass.** §3.2's `render` renamed to `renderx` failed `VocabularyTableTests.test_lineage_relations`; `## 90.7` renamed to `## 90.77` in `cyclonedx.md` failed `BridgeSectionReferenceTests` naming `90.7`. Both files were restored from copies taken in the scratch directory, and `git diff --stat` on each was empty afterwards. A first attempt renamed a heading in `c2pa.md`, which carries no internal `§90.N` reference: the test passed because there was nothing to resolve in that document, and the class's aggregate `checked > 0` assertion is what keeps the scan from being vacuous.
+- **Documents written:** CHANGELOG (three `Added` entries: the nine-vocabulary class, the bridge-reference class, the `CON-11`/`CON-12` class, with the 289 → 300 delta), STATE (`Updated` date, the test-inventory bullet, the verification bullet with both mutations, counts 289 → 300 and 282 → 293), HANDOFF (this session, at the top), MEMORY (two lessons), this entry.
+- **Nothing normative changed.** No spec rule, schema property, tool version, vector, example or ADR was authored or edited in this session; the code commit is the previous run's two test files, and the documentation commit records it.
+
+## Verified
+
+- 300 unit tests OK with `jsonschema` 4.26 (no skips); 300 OK without it, 7 skipped (293 run).
+- `conform --coverage --verbose` 267/267 PASS, 110/152 rules referenced, 43 exempt, 0 uncovered; seven examples validate.
+- The working tree carried only `tests/test_docs.py` and `tests/test_vectors.py` before the documents; `main` equals the remote after the push.
+
+## Decisions
+
+- **A per-document reference scan cannot require every document to cite itself.** `c2pa.md` holds no `§90.N` reference, so it passes with any heading; the assertion that the scan matched at least one reference across the six documents is what keeps the class from being silently empty. The docstring says foreign references are out of scope, so the next reader does not "fix" the test by widening it to `§6.6.1.16`.
+- **The unit-test total lives in STATE as a measurement, and the changelog records only deltas.** No README sentence states the total; the count test that exists for vectors has no counterpart for tests, so the one place it is written is the file a session updates.
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged: `ID-6`, `SCH-3`, `ID-10` and `REC-7` stating "string"; `REC-7`'s `model` typed in the schema; and the `1.0` integer question.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.

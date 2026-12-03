@@ -1,5 +1,26 @@
 # HANDOFF
 
+## Last session — 2026-12-03 (the vocabulary triangle closed for every closed vocabulary, and the tree committed)
+
+**Did:** finished the work the previous run left green but undocumented — nine tests comparing every closed vocabulary in the specification with the reference tool, one test resolving each bridge's internal `§90.N` references, and two tests measuring `CON-11` and `CON-12` over every record the repository ships — then wrote the documents and committed.
+
+- **Verified before anything else.** 300 unit tests OK with `jsonschema` 4.26 (no skips, in the Hermes venv) and OK without it (7 schema tests skip, 293 run, system Python 3.13); `conform --coverage --verbose` 267/267 PASS, 110/152 rules referenced, 43 exempt, 0 uncovered; seven examples validate (the `software-tools-inventory` record with its known `REC-5` warning); `variorum 0.16.0 (spec 0.1)`.
+- **The three new classes were proved to bite.** Renaming §3.2's `render` relation to `renderx` failed `VocabularyTableTests.test_lineage_relations`; renaming `## 90.7` in `cyclonedx.md` failed `BridgeSectionReferenceTests` naming `90.7`. Both files were restored from a scratch copy and `git diff` was empty afterwards. A first attempt mutated `c2pa.md`, which carries no internal `§90.N` reference — a document with nothing to resolve passes by design, and the aggregate `checked > 0` guard is what keeps the scan from being vacuous.
+- **What the tests establish.** Nine vocabularies — §2.2 scheme registry (`RESERVED_SCHEMES`), §3.2 relations (`RELATIONS`), §4.1 recipe kinds (`RECIPE_KINDS`), §4.3 determinism grades (`DETERMINISM_GRADES`), §5.2 states (`STATES`), §5.4 transition matrix (`LEGAL_TRANSITIONS`), §6.2 algorithms (`ALGORITHMS`), `ID-11` producer kinds (`ACTOR_KINDS`), §7.3 conformance levels (`CONFORMANCE_CLASSES`, in the profile's order) — are parsed from the spec and compared with the tool's constants; all nine agreed on the first run. `BridgeSectionReferenceTests` checks only `§90.N` because foreign citations are not this repository's numbering. `ReferenceImplementationTests` collects every rule `validate_record` cites over every record vector (with its fixture) and every example and asserts each is a rule paragraph in `spec/` or `spec/90-extensions/` (the `CON` rules included), and deep-copies each record before validating to assert `CON-12`.
+- **Docs:** CHANGELOG (three `Added`), STATE (test bullet, verification bullet, counts 289 → 300 and 282 → 293), SESSION, MEMORY. No spec rule, schema property, tool version, vector, example or ADR changed in this session: the commit is the previous run's test files plus these documents.
+- **Committed and pushed.** The tree held only `tests/test_docs.py` and `tests/test_vectors.py` before the documents; both commits are ordinary `test(...)` history and `main` equals the remote after the push.
+
+**Verified:** 300 tests OK with `jsonschema` 4.26 (no skips) and OK without it (7 skipped, 293 run); `conform --coverage --verbose` 267/267 PASS, 110/152 referenced, 43 exempt, 0 uncovered; seven examples validate.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **Four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string" — the schema is presence-only for three of them so 0.1 keeps accepting what it accepted, while the tool reads `name` and `model` as text because a number identifies nothing; and whether `REC-7`'s `model` should be typed in the schema, which today requires it but leaves it untyped. A fifth, smaller one: a JSON number with a zero fractional part (`"sequence": 1.0`) is an integer to JSON Schema draft 2020-12 and a float to the tool, so the schema accepts what `SCH-8` rejects; the difference is documented, not expressed.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9` remain exempt from the suite by design: a vector describes one record and carries no key. `variorum verify` is where the comparison is performed, and the exemption says so.
+- `CON-5`/`CON-6` live in §7.3 and stay outside the coverage contract's 152; counting them would be an ADR and a re-derivation of every coverage number.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
 ## Last session — 2026-12-02 (second run: the uncommitted schema work verified and committed)
 
 **Did:** performed the commit and push the previous run documented but did not make, after re-verifying the tree and re-measuring the two sweeps its ADR cites — and corrected the one sentence the re-measurement found imprecise.

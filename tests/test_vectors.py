@@ -10,6 +10,7 @@ implementation must fail here before it fails an implementer.
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import json
 import re
@@ -25,6 +26,22 @@ sys.path.insert(0, str(ROOT / "tools"))
 import variorum  # noqa: E402
 
 VECTORS = ROOT / "spec" / "vectors"
+
+#: A rule paragraph's identifier, at the start of a block: `**ID-7.** …`.
+RULE_DEFINITION = re.compile(r"^\*\*([A-Z][A-Z0-9]*-\d+)\.\*\*", re.MULTILINE)
+
+
+def defined_rule_ids() -> set[str]:
+    """Every rule the specification defines, the CON rules included.
+
+    `variorum.spec_rule_ids` filters to the record families, because the coverage
+    contract counts the rules a *record* can violate. `CON-11` is about any rule
+    an implementation cites, and the conformance rules are defined ones, so this
+    scanner takes every rule paragraph in `spec/` and its extensions.
+    """
+    spec = ROOT / "spec"
+    documents = sorted(spec.glob("*.md")) + sorted((spec / "90-extensions").glob("*.md"))
+    return {match.group(1) for path in documents for match in RULE_DEFINITION.finditer(path.read_text(encoding="utf-8"))}
 
 
 def run_cli(*arguments: str) -> int:
@@ -129,6 +146,64 @@ class CoverageTests(unittest.TestCase):
             rule for vector in vectors for rule in vector.rules if variorum.RULE_PATTERN.fullmatch(rule)
         }
         self.assertEqual(sorted(referenced - defined), [], "a vector cites a rule the spec does not define")
+
+
+class ReferenceImplementationTests(unittest.TestCase):
+    """`CON-11` and `CON-12` bind an implementation, so no vector can decide them.
+
+    `CON-11` forbids rejecting a record for a reason the specification never
+    states: a verdict cited to an identifier nobody defined cannot be compared
+    with another implementation's, and the reference tool once reported `ATT-0`
+    exactly that way while no input could make `verify` succeed (MEMORY,
+    2026-12-01). `CON-12` forbids altering the record in flight: normalising a
+    version string while validating it makes the verdict depend on a record the
+    caller no longer has.
+
+    Both are measured over the widest input this repository owns — every record
+    vector, with its fixture when it has one, and every shipped example.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        vectors, errors = variorum.load_vectors(VECTORS)
+        if errors:
+            raise AssertionError(f"the suite is malformed: {[error.message for error in errors]}")
+        cls.vectors = [vector for vector in vectors if vector.kind == "record"]
+        cls.example_paths = sorted((ROOT / "examples").glob("*/*.variorum.json"))
+        cls.examples = [json.loads(path.read_text(encoding="utf-8")) for path in cls.example_paths]
+
+    def test_every_reported_rule_is_defined_in_the_specification(self) -> None:
+        """`CON-11`: a verdict's citation must name a rule a reader can open."""
+        defined = defined_rule_ids()
+        self.assertGreaterEqual(len(defined), 180, "the rule scanner stopped finding rule paragraphs")
+        cited: set[str] = set()
+        for vector in self.vectors:
+            report = variorum.validate_record(vector.record, vector.artifact)
+            cited.update(issue.rule for issue in report.errors + report.warnings)
+        for record in self.examples:
+            report = variorum.validate_record(record)
+            cited.update(issue.rule for issue in report.errors + report.warnings)
+        self.assertGreaterEqual(len(cited), 40, "the suite exercises too few rules for this check to mean anything")
+        self.assertEqual(
+            sorted(cited - defined),
+            [],
+            "the reference tool cites a rule the specification does not define (CON-11)",
+        )
+
+    def test_validation_does_not_alter_the_record(self) -> None:
+        """`CON-12`: the validator judges a record; it does not produce a new one."""
+        altered: list[str] = []
+        for vector in self.vectors:
+            record = copy.deepcopy(vector.record)
+            variorum.validate_record(record, vector.artifact)
+            if record != vector.record:
+                altered.append(vector.name)
+        for path, record in zip(self.example_paths, self.examples):
+            subject = copy.deepcopy(record)
+            variorum.validate_record(subject)
+            if subject != record:
+                altered.append(str(path.relative_to(ROOT)))
+        self.assertEqual([], altered, "validate_record altered the record it judged (CON-12)")
 
 
 class ProfileTests(unittest.TestCase):
