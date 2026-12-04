@@ -1,7 +1,7 @@
 {
   "suite": "variorum-vectors/1",
   "group": "swhid",
-  "description": "Rules from spec/90-extensions/swhid.md: the opt-in bridge that cites a Software Heritage identifier (SWH-1..SWH-6). Every vector names the bridge it exercises (CON-28), so an implementation that does not claim it skips them. SWH-7 and SWH-8 are consumer obligations and are exempted in exemptions.json. The base claim is the true SWHID of fixtures/hello.txt, recomputed by tests/test_validate.py so that it cannot go stale.",
+  "description": "Rules from spec/90-extensions/swhid.md: the opt-in bridge that cites a Software Heritage identifier (SWH-1..SWH-7). Every vector names the bridge it exercises (CON-28), so an implementation that does not claim it skips them. SWH-7 is performed by `validate --artifact` and decided by vectors that carry the artifact (ADR-0028); SWH-8 is a consumer obligation and is exempted in exemptions.json. The base claim is the true SWHID of fixtures/hello.txt, recomputed by tests/test_validate.py so that it cannot go stale.",
   "base": {
     "variorum": "0.1",
     "id": "urn:variorum:sha256:a370e4f11b0e5927403319b7884ba09608eb03c3f0c3f55723235df8bef14f7f",
@@ -429,6 +429,26 @@
       }
     },
     {
+      "name": "swhid/cnt-claim-must-match-the-bytes",
+      "class": "core",
+      "bridge": "variorum:swhid",
+      "description": "The record's digest names hello.txt and its cnt claim names different bytes: a consumer holding the artifact recomputes the identifier and reports the disagreement (SWH-7, ADR-0028).",
+      "rules": ["SWH-7"],
+      "artifact": "fixtures/hello.txt",
+      "fixture": true,
+      "patch": {
+        "extensions": {
+          "variorum:swhid": {
+            "swhid": "swh:1:cnt:0000000000000000000000000000000000000000"
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "rules": ["SWH-7"]
+      }
+    },
+    {
       "name": "swhid/minimal-content-claim-is-accepted",
       "class": "core",
       "bridge": "variorum:swhid",
@@ -545,7 +565,7 @@
       "name": "swhid/a-shape-valid-swhid-need-not-match-the-digest",
       "class": "core",
       "bridge": "variorum:swhid",
-      "description": "This record validator never sees the artifact's bytes, so it cannot relate a cnt SWHID to the digest. Checking that pair is SWH-7's consumer obligation, and rejecting here would be a false claim of verification.",
+      "description": "No artifact is carried, so the validator holds no bytes to recompute the identifier from and cannot relate the claim to the digest; with the artifact, SWH-7 decides the pair (swhid/cnt-claim-must-match-the-bytes). Rejecting here would be a false claim of verification.",
       "rules": ["SWH-2"],
       "patch": {
         "extensions": {
@@ -576,6 +596,44 @@
           "name": "none"
         },
         "created": "2026-11-22T12:00:00-06:00"
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "swhid/a-qualified-cnt-is-compared-by-its-core",
+      "class": "core",
+      "bridge": "variorum:swhid",
+      "description": "A cnt identifier carrying a context qualifier names the same bytes: the recomputation produces the core identifier, so the comparison is over the core and the qualifier is neither evidence nor a mismatch (SWH-7).",
+      "rules": ["SWH-7", "SWH-4"],
+      "artifact": "fixtures/hello.txt",
+      "fixture": true,
+      "patch": {
+        "extensions": {
+          "variorum:swhid": {
+            "swhid": "swh:1:cnt:bad480af921edbabd43ecf18df4362aa3c3ae871;origin=https://example.org/repo"
+          }
+        }
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "swhid/other-object-types-are-not-recomputed",
+      "class": "core",
+      "bridge": "variorum:swhid",
+      "description": "A dir identifier names a tree, not the artifact's bytes, so a consumer holding the artifact has nothing to recompute: the comparison SWH-7 defines exists only for a cnt.",
+      "rules": ["SWH-7"],
+      "artifact": "fixtures/hello.txt",
+      "fixture": true,
+      "patch": {
+        "extensions": {
+          "variorum:swhid": {
+            "swhid": "swh:1:dir:d198bc9d7a6bcf6db04f476d29314f157507d505"
+          }
+        }
       },
       "expect": {
         "valid": true

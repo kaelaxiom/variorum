@@ -230,6 +230,24 @@ class VocabularyTableTests(unittest.TestCase):
         self.assert_vocabulary(values, variorum.CONFORMANCE_CLASSES, "§7.3 implementation levels")
         self.assertEqual(values, list(variorum.CONFORMANCE_CLASS_ORDER), "§7.3's order is not the profile's order")
 
+    def test_exemption_grounds(self) -> None:
+        """CON-25's table defines the six grounds every exemption reason opens with.
+
+        The grounds were four obligations in prose and six kinds in the file
+        (ADR-0027): `construction` and `definition` had no word, so three
+        entries could only have been classified by writing a false sentence.
+        The table is a closed vocabulary like the nine above, and the first
+        column is compared with the constant `load_exemptions` enforces.
+        """
+        body = section_of(
+            (ROOT / "spec" / "07-conformance.md").read_text(encoding="utf-8"),
+            "**CON-25.**",
+            "**CON-26.**",
+            "CON-25",
+        )
+        values = RULE_TABLE_ROW.findall(body)
+        self.assert_vocabulary(values, variorum.EXEMPTION_GROUNDS, "CON-25 exemption grounds")
+
 
 class BridgeSectionReferenceTests(unittest.TestCase):
     """A `§90.N` reference inside a bridge document names a section of that document.

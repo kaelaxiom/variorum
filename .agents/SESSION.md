@@ -954,3 +954,40 @@ Audit the conformance report against its own denominator — the coverage line, 
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - An exemption audit rule by rule: whether any of the 42 remaining entries could now be decided by a machine.
+
+# SESSION — 2026-12-03 (third run: the exemption list, audited rule by rule)
+
+## Objective
+
+Answer the open item the second run left: whether any of the 42 remaining exemptions could now be decided by a machine — and close what the answer turned up.
+
+## Done
+
+- **The audit read every reason against its rule and against what the tool can now do.** Two defects, of different kinds:
+  1. **`SWH-7`'s reason was false.** It said "the record validator never sees them [the artifact's bytes], so it cannot recompute a content's SWHID" — but `validate --artifact` opens that file for `ID-3` and `ID-4`, and a `cnt` SWHID is `SHA-1("blob <size>" + NUL + bytes)`, one streaming pass in the standard library. Measured before editing: a record with `hello.txt`'s digest and size and a `cnt` claim of forty zeroes printed `OK`, exit `0`.
+  2. **The vocabulary was narrower than the file.** CON-25 named four obligations; the file held six kinds (three construction impossibilities, six definitions), and seventeen reasons named no bearer at all.
+- **`SWH-7` is now performed by `validate --artifact`.** `artifact_identifiers` streams the file once and returns the digest and the `cnt` hash; the comparison is over the **core** identifier (a qualifier names context the bytes cannot); a mismatch is an error citing `SWH-7` naming both values. Three vectors: `swhid/cnt-claim-must-match-the-bytes` (reject), `swhid/a-qualified-cnt-is-compared-by-its-core` (accept), `swhid/other-object-types-are-not-recomputed` (accept). Suite 267 → 270; coverage `110/152` → `111/152` referenced, `42` → `41` exempt. [ADR-0028](../docs/adr/ADR-0028-swh-7-is-performed-by-validate-artifact.md): four options; `check-swhid` refused because the artifact is the file the record is about, not a second document.
+- **CON-25 gained six grounds, and all 41 reasons were rewritten.** `producer` 8, `consumer` 18, `storage` 4, `signing key` 2, `construction` 3, `definition` 6. `EXEMPTION_GROUNDS` and `EXEMPTION_REASON_PATTERN` in the tool; `load_exemptions` fails `CON-25` on a reason without a ground, naming the six words. [ADR-0027](../docs/adr/ADR-0027-an-exemption-names-the-ground-it-rests-on.md): four options; a structured `ground` member refused because `exemptions.json`'s shape is part of suite `variorum-vectors/1`.
+- **Three tests, all proved to bite.** `tests/test_docs.py::VocabularyTableTests.test_exemption_grounds` parses CON-25's first column against the constant (renaming `definition` in the table failed with both lists printed); `tests/test_vectors.py::CoverageTests.test_every_exemption_names_a_ground` reads every reason (a reason stripped of its ground failed naming `CORE-4`); `test_every_ground_is_used_at_least_once` (moving all six `definition` entries to `storage` failed with `definition` missing). The first attempt at that last proof moved one entry and the test passed — five `definition` reasons remained — which is the lesson recorded in MEMORY.
+- **`SWH-7` exercised through the CLI in four shapes:** false `cnt` + artifact → `1` (`[SWH-7]`, both values); false `cnt` without artifact → `0` `OK` (no comparison defined); true `cnt` → `0`; `dir` claim + artifact → `0`.
+- **The half the previous run left undone:** three dead relative links (ADR-0027 → ADR-0011 filename, ADR-0028 → ADR-0019 filename, §7.6's `../../docs/`), the missing grounds tests, and the CHANGELOG entries. The tool, vectors, reasons and both ADRs were already in the tree and were re-verified, not rewritten.
+
+## Verified
+
+- 305 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv under the scratch directory) and OK without it (7 schema tests skip, 298 run).
+- `conform --coverage --verbose` 270/270 PASS, 111/152 rules referenced, 41 exempt, 0 uncovered; profile core 202 (86 without a bridge claim, 116 bridge-only), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 of 270 run and 184 skipped under `core`-and-no-bridge.
+- All seven examples validate; `variorum 0.17.0 (spec 0.1)`.
+
+## Decisions
+
+- **An exemption is audited against the tool's capability, not only against the vectors' citations.** ADR-0026's check fires when a vector cites an exempt rule; nothing fired when the implementation grew the ability to decide one. `SWH-7` sat false through many releases for exactly that reason.
+- **The classification lives in the reason's first token.** A prose audit of 42 reasons is a second document that goes stale at the next edit; `<ground> — <explanation>` makes the file self-describing and gives the tool something to check.
+- **Six grounds, because the population has six kinds.** Forcing `ID-13` (which follows from `ID-8`) or `LIN-10` (a definition) into "producer" would have written a false sentence into the file CON-25 governs.
+- **No rule id was added or removed, and the coverage denominator did not move.** `CON` rules are outside the 152; the only coverage movement is `SWH-7` leaving the exemption list because a vector now decides it.
+
+## Open
+
+- Owner review, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- The 41 remaining reasons still carry judgements the ground does not make right (`CORE-11`, `STA-14`); the form makes them reviewable, which is the most a classification can do.

@@ -98,9 +98,9 @@ The temptation is specific here, not generic. A SWHID is stable where a digest i
 
 The SWHID lives in `extensions["variorum:swhid"].swhid`, one pointer away and never a substitute. A project that wants both stabilities records both: the digest of the bytes it publishes and the SWHID of the object it came from.
 
-**SWH-7.** A consumer that holds both the artifact and a claim whose SWHID has object type `cnt` MUST recompute the SWHID from the bytes — the SHA-1 of `blob <size>`, a NUL byte and the bytes (§5.2) — and MUST report a mismatch between the record and the artifact rather than silently preferring one of them.
+**SWH-7.** A consumer that holds both the artifact and a claim whose SWHID has object type `cnt` MUST recompute the SWHID from the bytes — the SHA-1 of `blob <size>`, a NUL byte and the bytes (§5.2) — and MUST report a mismatch between the record and the artifact rather than silently preferring one of them. The comparison is over the core identifier: a qualifier names context the bytes cannot (an origin, a path, a visit), so it forms no part of what the recomputation produces.
 
-This is the only SWHID a reader can check locally, and it is worth stating as an obligation because the check is cheap and the failure is silent. For `dir`, `rev`, `rel` and `snp` no local check exists: verification requires the archive, which recomputes the object from what it stores. The bridge does not pretend otherwise.
+This is the only SWHID a reader can check locally, and it is worth stating as an obligation because the check is cheap and the failure is silent. For `dir`, `rev`, `rel` and `snp` no local check exists: verification requires the archive, which recomputes the object from what it stores. The bridge does not pretend otherwise. The reference implementation performs the `cnt` comparison as `variorum validate <record> --artifact <file>` (ADR-0028): the artifact is the only second file the rule needs, and the command already opens it for `ID-3` and `ID-4`.
 
 ## 90.6 Choosing the object type
 

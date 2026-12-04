@@ -272,3 +272,21 @@ ADR-0025 said the `HEAD` schema "rejected twelve accept vectors outright". Twelv
 `conform --coverage` printed `110/152 rules referenced, 43 exempt, 0 uncovered` — three correct counts and an impossible sentence, because 110 + 43 = 153 for 152 defined rules. The three were computed as independent answers: `len(defined & referenced)`, `len(set(exemptions) & defined)` and a subtraction for `uncovered`. A rule cited by a vector *and* listed as exempt therefore counted twice, and the subtraction could not notice. `ID-6` was that rule: exempted with the reason that no record can demonstrate it, until ADR-0025 gave it its first vector (`identity/artifact-name-is-informational`, an **accept**) and the exemption stayed behind.
 
 **Lesson:** when a report prints parts of a whole, compute them as a partition — each element in exactly one bucket — and let a test assert the parts against the denominator. Independent expressions can each be right while the sentence they form is arithmetically impossible, and the reader who notices is the one doing work the tool should do. The second half is the list's own semantics: an exemption is a claim that *no record can decide the rule*, so the event that falsifies it (a vector citing it, accept or reject) belongs in the same check that counts exemptions. A list expected to shrink needs a mechanism that retires entries at the moment they stop being true; a convention that someone remembers is what let a reason stay false for the whole life of the vector that refuted it.
+
+## 2026-12-03 — An exemption goes stale when the tool grows, not only when a vector arrives
+
+ADR-0026 made a vector that cites an exempt rule a `CON-25` failure, and every one of the remaining 42 passed it. But `SWH-7`'s reason — "the record validator never sees the artifact's bytes, so it cannot recompute a content's SWHID" — was falsified by the tool itself: `validate --artifact` had been opening that file for `ID-3` and `ID-4` for many releases, and a record with the right digest and a `cnt` claim of forty zeroes printed `OK`. No vector could fire, because the group carried no artifact until the rule was performed.
+
+**Lesson:** an exemption is a claim about what the implementation cannot do, so the event that falsifies it can be a capability added for another rule. When a reason says "the tool holds no X", name the X and ask on every audit whether some command now holds it — and when a command already opens the file a rule needs, the exemption is a gap in the implementation wearing the suite's name.
+
+## 2026-12-03 — A classification kept in prose cannot be audited; keep it in the entry
+
+The audit of 42 free-text reasons produced a judgement that would be stale at the next edit. The fix was not an audit document but a token: every reason now opens with one of six grounds, the file reads as its own classification, and `load_exemptions` fails a reason that names none. CON-25 had also enumerated four obligations while the file held six kinds — three construction impossibilities and six definitions had no word, so the only way to comply was to write a false sentence.
+
+**Lesson:** when the honesty of a list is itself a rule, put the classification in the entry's first token and give the tool something to parse. A prose audit restates facts that live in the file and drifts from them silently; and a vocabulary narrower than the population it governs turns compliance into mislabelling, which is the one defect a file about honesty cannot afford.
+
+## 2026-12-03 — To prove an "every value is used" test bites, remove every use, not one
+
+`test_every_ground_is_used_at_least_once` compares the set of grounds the reasons use with the six the table defines. Reclassifying one `definition` reason as `storage` left five others, and the test passed; moving all six failed it. The test was right and the first proof was mistaken.
+
+**Lesson:** a bite proof for a set-equality test must empty the population, not move one member of it. When a mutation "passes", check whether it changed the property the test asserts before concluding the test is weak — and prefer the mutation that removes the whole class, because that is the change a real defect would make.

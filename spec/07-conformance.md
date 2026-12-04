@@ -107,13 +107,24 @@ python3 tools/variorum.py conform [--vectors <dir>] [--coverage] [--verbose]
 
 **CON-24.** Every rule identifier defined in `spec/00-overview.md` through `spec/06-attestation.md`, and every rule identifier defined by an extension bridge under `spec/90-extensions/`, MUST be referenced by at least one vector or listed in [`spec/vectors/exemptions.json`](vectors/exemptions.json).
 
-**CON-25.** An exemption MUST state a reason, and that reason MUST describe why no record can decide the rule — an obligation on a producer, a consumer, storage or a signing key. "Hard to test" is not a reason.
+**CON-25.** An exemption MUST state a reason, and that reason MUST describe why no record can decide the rule. The reason MUST open with the ground the rule rests on, an em dash, and the explanation — `<ground> — <explanation>` — where the ground is one of:
+
+| Ground | The rule is… | Why no record can decide it |
+|---|---|---|
+| `producer` | an obligation on what a producer does, intends or knows | the record is the output of the process, not an observation of it |
+| `consumer` | an obligation on what a reader may infer or must do | a record holds no reader's behaviour, and some comparisons need a second document |
+| `storage` | an obligation on retention, layout or transport | none of the three is a property of a record's content |
+| `signing key` | an obligation on a verifier | the key material the format deliberately does not distribute is not in the record |
+| `construction` | a shape no conformant record can take | the rule follows from another, or the file would have to be a fixed point of its own digest |
+| `definition` | a definition of how the format is read | it defines a term rather than constraining a record |
+
+"Hard to test" is not a reason, and neither is a ground with no sentence after it.
 
 **CON-26.** A rule identifier that appears in a vector but is not defined in the specification is a suite error; the same applies to an exemption for a rule that does not exist.
 
 **CON-27.** Coverage MUST be checked on every push by CI.
 
-The exemption list is the honest accounting of what this standard cannot verify from a file. It is expected to shrink as the tooling grows; it must never grow silently. The coverage line's three counts partition the defined rules — referenced, exempt and not referenced, or neither — so they add up to the denominator, and a rule a vector cites is referenced whether that vector accepts or rejects the record: an accept pins the freedom the rule grants.
+The exemption list is the honest accounting of what this standard cannot verify from a file. It is expected to shrink as the tooling grows; it must never grow silently. The coverage line's three counts partition the defined rules — referenced, exempt and not referenced, or neither — so they add up to the denominator, and a rule a vector cites is referenced whether that vector accepts or rejects the record: an accept pins the freedom the rule grants. Every reason names the ground it rests on, which is what makes the list auditable rather than merely readable; [ADR-0027](../docs/adr/ADR-0027-an-exemption-names-the-ground-it-rests-on.md) records the audit that widened the vocabulary from four obligations to six grounds, and retired `SWH-7`'s exemption when the reference tool began performing the comparison the rule requires.
 
 ## 7.7 What conformance does not mean
 

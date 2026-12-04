@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.16.1"
+TOOL_VERSION = "0.17.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -69,6 +69,17 @@ CONFORMANCE_CLASS_ORDER = ("core", "lineage", "recipe", "attestation")
 CONFORMANCE_CLASSES = set(CONFORMANCE_CLASS_ORDER)
 VECTOR_KINDS = {"record", "graph", "jcs"}
 VECTOR_SUITE = "variorum-vectors/1"
+# CON-25: every exemption reason opens with the ground the rule rests on. The
+# first four are obligations on someone; `construction` is a shape no conformant
+# record can take (a rule that follows from another, or a file that would have
+# to be a fixed point of its own digest) and `definition` is a rule about how the
+# format is read. The list was widened by ADR-0027 after an audit of all 42
+# exemptions found six that were neither obligations nor testable shapes, and
+# seventeen that named no ground at all.
+EXEMPTION_GROUNDS = ("producer", "consumer", "storage", "signing key", "construction", "definition")
+EXEMPTION_REASON_PATTERN = re.compile(
+    "^(?P<ground>" + "|".join(re.escape(ground) for ground in EXEMPTION_GROUNDS) + ") — \\S"
+)
 RELATIONS = {"generation", "revision", "edit", "render", "transcode", "fork", "restore", "derivation"}
 RECIPE_KINDS = {"manual", "build", "generative", "hybrid"}
 # REC-12: the determinism grades are a SHOULD-graded vocabulary, so an
@@ -257,6 +268,28 @@ def file_digest(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             hasher.update(chunk)
     return "sha256:" + hasher.hexdigest()
+
+
+def artifact_identifiers(path: Path) -> tuple[str, str]:
+    """The SHA-256 digest and the core of a content SWHID, in one pass.
+
+    SWH-7 makes a consumer holding both the artifact and a ``cnt`` claim
+    recompute the identifier from the bytes. The pre-image is ``blob <size>``,
+    a NUL byte, then the bytes (SWHID 1.2 §5.2) — the same one
+    ``git hash-object`` uses, and not a hash of the bytes alone (ADR-0012).
+
+    Returns ``(sha256:<hex>, <40 hex digits>)``.
+    """
+    if not path.is_file():
+        raise SystemExit(f"{path}: not a file")
+    size = path.stat().st_size
+    digest = hashlib.sha256()
+    content = hashlib.sha1(b"blob %d\0" % size)
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+            content.update(chunk)
+    return "sha256:" + digest.hexdigest(), content.hexdigest()
 
 
 def record_id_for(digest: str) -> str:
@@ -852,14 +885,18 @@ def validate_c2pa_bridge(record: dict[str, Any], report: Report) -> None:
         )
 
 
-def validate_swhid_bridge(record: dict[str, Any], report: Report) -> None:
-    """SWH-1..SWH-6 (spec/90-extensions/swhid.md).
+def validate_swhid_bridge(record: dict[str, Any], report: Report, artifact: Path | None = None) -> None:
+    """SWH-1..SWH-7 (spec/90-extensions/swhid.md).
 
     The bridge cites a Software Heritage identifier as a sibling claim, never
     as the artifact's identity. Only records carrying
     ``extensions["variorum:swhid"]`` are held to these rules; a record for an
     archived artifact without the claim says nothing about the archive
     (ADR-0012).
+
+    When the caller holds the artifact, SWH-7 is performed too: a ``cnt``
+    identifier is the one object type the bytes determine, so it is recomputed
+    and a disagreement is reported (ADR-0028).
     """
     extensions = record.get("extensions")
     if not isinstance(extensions, dict):
@@ -884,8 +921,8 @@ def validate_swhid_bridge(record: dict[str, Any], report: Report) -> None:
             "'id' must stay the urn:variorum: identifier derived from artifact.digest; "
             "a SWHID is a sibling identifier, and a reader cannot recompute it from the bytes",
         )
-    artifact = record.get("artifact")
-    digest = artifact.get("digest") if isinstance(artifact, dict) else None
+    artifact_member = record.get("artifact")
+    digest = artifact_member.get("digest") if isinstance(artifact_member, dict) else None
     if isinstance(digest, str) and digest.startswith("swh:"):
         report.add(
             "SWH-6",
@@ -960,6 +997,23 @@ def validate_swhid_bridge(record: dict[str, Any], report: Report) -> None:
     origin = qualifiers.get("origin")
     if origin is not None and not ABSOLUTE_URI_PATTERN.match(origin):
         report.add("SWH-4", f"origin {origin!r} is not a URI: it must begin with a scheme such as 'https:'")
+
+    # SWH-7: a content identifier is the one object type the bytes determine, so
+    # a consumer holding both can recompute it. `validate --artifact` is that
+    # consumer; it already opens the file for the digest and the size. The
+    # comparison is over the core identifier: a qualifier names context the
+    # bytes cannot (an origin, a path, a visit), so it forms no part of what the
+    # recomputation produces.
+    if object_type == "cnt" and artifact is not None:
+        file_digest_value, content_hash = artifact_identifiers(artifact)
+        if file_digest_value == digest:
+            core = value.split(";", 1)[0]
+            expected = "swh:1:cnt:" + content_hash
+            if core != expected:
+                report.add(
+                    "SWH-7",
+                    f"SWHID mismatch: the record claims {core}, and the bytes hash to {expected}",
+                )
 
 
 def validate_spdx_bridge(record: dict[str, Any], report: Report) -> None:
@@ -1586,7 +1640,7 @@ def validate_record(record: Any, artifact: Path | None = None) -> Report:
     validate_declaration(record, report)
     validate_semver_bridge(record, report)
     validate_c2pa_bridge(record, report)
-    validate_swhid_bridge(record, report)
+    validate_swhid_bridge(record, report, artifact)
     validate_spdx_bridge(record, report)
     validate_prov_bridge(record, report)
     validate_cyclonedx_bridge(record, report)
@@ -2247,6 +2301,16 @@ def load_exemptions(path: Path) -> tuple[dict[str, str], list[Issue]]:
     for rule, reason in rules.items():
         if not isinstance(reason, str) or len(reason.strip()) < 20:
             issues.append(Issue("CON-25", f"{rule}: an exemption needs a reason explaining why no record can decide it"))
+            continue
+        match = EXEMPTION_REASON_PATTERN.match(reason)
+        if match is None:
+            issues.append(
+                Issue(
+                    "CON-25",
+                    f"{rule}: the reason must open with the ground the rule rests on and an em dash — "
+                    f"one of {', '.join(EXEMPTION_GROUNDS)} — followed by the explanation (ADR-0027)",
+                )
+            )
             continue
         exemptions[rule] = reason
     return exemptions, issues

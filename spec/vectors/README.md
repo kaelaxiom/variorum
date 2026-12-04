@@ -22,7 +22,7 @@ python3 tools/variorum.py conform --coverage
 | `conformance.json` | the declaration itself | CON-5, CON-6, CORE-7 | 8 |
 | `semver.json` | the SemVer bridge, opt-in per record | SEM-1…SEM-5, SEM-7 | 20 |
 | `c2pa.json` | the C2PA bridge, opt-in per record | C2P-1…C2P-6 | 17 |
-| `swhid.json` | the SWHID bridge, opt-in per record | SWH-1…SWH-6 | 32 |
+| `swhid.json` | the SWHID bridge, opt-in per record | SWH-1…SWH-7 | 35 |
 | `spdx.json` | the SPDX bridge, opt-in per record | SPDX-1…SPDX-6 | 19 |
 | `prov.json` | the PROV bridge, opt-in per record | PROV-1…PROV-3 | 12 |
 | `cyclonedx.json` | the CycloneDX bridge, opt-in per record | CYC-1…CYC-7 | 19 |
@@ -59,7 +59,7 @@ python3 tools/variorum.py conform --coverage
 1. Pick the rule from `spec/00`–`spec/06` or from a bridge under `spec/90-extensions/`. If it is a MUST, add a reject vector; if it is a SHOULD, add an accept vector proving a violation does not invalidate the record. A bridge rule also needs `"bridge": "<extension key>"` on the vector (CON-28).
 2. Name it `<group>/<what-it-proves>`, in the present tense.
 3. Run `python3 tools/variorum.py conform --coverage`. A new rule with no vector and no exemption fails the run.
-4. If the rule genuinely cannot be decided from a record, add it to `exemptions.json` with a reason that says why (CON-25). The exemption is retired the moment a vector cites the rule: the run fails when both name it, because a reason claiming no record can decide the rule would be false ([ADR-0026](../../docs/adr/ADR-0026-an-exemption-a-vector-decides-is-stale.md)).
+4. If the rule genuinely cannot be decided from a record, add it to `exemptions.json` with a reason that opens with the ground it rests on — `producer`, `consumer`, `storage`, `signing key`, `construction` or `definition` — an em dash and the explanation (CON-25). The exemption is retired the moment a vector cites the rule: the run fails when both name it, because a reason claiming no record can decide the rule would be false ([ADR-0026](../../docs/adr/ADR-0026-an-exemption-a-vector-decides-is-stale.md)).
 5. Update the file's `Vectors` count in the Layout table, and the suite total in [`README.md`](../../README.md) when the group count or the total changes. `VectorCountClaimTests` fails until the table, the files and the total agree.
 
 Never write a digest by hand: create the fixture, run `python3 tools/variorum.py digest <file>`, and paste the output. The `fixture: true` check recomputes it on every run, so a stale digest fails as a suite error instead of quietly passing.

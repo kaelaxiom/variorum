@@ -179,6 +179,38 @@ class CoverageTests(unittest.TestCase):
                 self.assertIsInstance(reason, str)
                 self.assertGreaterEqual(len(reason.split()), 8, "an exemption reason must explain itself (CON-25)")
 
+    def test_every_exemption_names_a_ground(self) -> None:
+        """Every reason opens with one of CON-25's six grounds (ADR-0027).
+
+        `load_exemptions` already fails a reason without one; this test reads
+        the file directly so the property is stated where a contributor editing
+        the list will look for it, and so the loader's check cannot be the only
+        copy of the rule.
+        """
+        document = json.loads((VECTORS / "exemptions.json").read_text(encoding="utf-8"))
+        self.assertTrue(document["rules"], "the exemption list is empty; the check would be vacuous")
+        for rule, reason in document["rules"].items():
+            with self.subTest(rule=rule):
+                match = variorum.EXEMPTION_REASON_PATTERN.match(reason)
+                if match is None:
+                    self.fail(f"{rule}: the reason does not open with a ground and an em dash")
+                self.assertIn(match.group("ground"), variorum.EXEMPTION_GROUNDS)
+
+    def test_every_ground_is_used_at_least_once(self) -> None:
+        """A ground in CON-25's table that no reason uses is a word the audit does not need."""
+        document = json.loads((VECTORS / "exemptions.json").read_text(encoding="utf-8"))
+        grounds = set()
+        for rule, reason in document["rules"].items():
+            match = variorum.EXEMPTION_REASON_PATTERN.match(reason)
+            if match is None:
+                self.fail(f"{rule}: the reason does not open with a ground and an em dash")
+            grounds.add(match.group("ground"))
+        self.assertEqual(
+            sorted(variorum.EXEMPTION_GROUNDS),
+            sorted(grounds),
+            "a ground the table defines is used by no reason, or a reason names one the table lacks",
+        )
+
     def test_referenced_rules_exist_in_the_specification(self) -> None:
         vectors, _errors = variorum.load_vectors(VECTORS)
         defined = variorum.spec_rule_ids(ROOT / "spec")
