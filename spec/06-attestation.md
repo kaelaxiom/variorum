@@ -32,13 +32,15 @@ Rationale: signing the record-minus-attestation makes the signature self-contain
 
 ## 6.4 Verification procedure
 
-A verifier MUST, in order:
+**ATT-13.** A verifier MUST fail when the artifact is available and its bytes do not match `artifact.digest`: the record then describes different bytes, and no signature over the record can change which bytes it names. A verifier given no artifact MUST NOT claim the digest was verified (`ATT-12`).
 
-1. Recompute the artifact digest when the artifact is available. If it differs from `artifact.digest`, the record does not describe this artifact and verification MUST fail.
-2. Check `id` equals `urn:variorum:sha256:<artifact.digest hex>`.
-3. Remove `attestation` from the record.
-4. Serialize with JCS.
-5. Verify each signature over those bytes.
+The remaining steps are applications of rules stated elsewhere, performed in this order:
+
+1. Recompute the artifact digest when the artifact is available (`ID-3`); a mismatch is a failure under `ATT-13`.
+2. Check that `id` equals `urn:variorum:sha256:` followed by the digest's hexadecimal component (`ID-8`).
+3. Remove `attestation` from the record (`ATT-6`).
+4. Serialise the result with JCS (`ATT-6`, `ATT-7`).
+5. Verify each signature over those bytes, failing when any does not verify (`ATT-8`).
 
 **ATT-8.** A verifier MUST fail if any declared attestation does not verify. Partial verification MUST be reported explicitly and MUST NOT be presented as a valid record.
 
@@ -54,6 +56,8 @@ A verifier MUST, in order:
 
 **ATT-12.** A consumer MUST NOT describe an attested record as "verified" without stating what was verified: the signature, the digest, or both.
 
+**ATT-14.** A consumer SHOULD require attestation when the record's claims carry consequences. A record is an assertion by whoever hands it over; `attestation` is what makes the assertion attributable to a key holder, and its absence is not a defect in a record (`ATT-1`) but a fact a consumer weighs.
+
 The distinction is not pedantry. A signed record that claims a model generated an image proves only that someone with a key made that claim.
 
 ## 6.7 Key material, and what an implementation owes
@@ -64,4 +68,4 @@ A record names a key and never carries one: `keyid` is a label (`ATT-4`), and it
 - **An algorithm it cannot perform is a failure, not a skip.** §6.2 lists three. An implementation may perform fewer; what it may not do is treat the others as absent. `ATT-5` refuses an algorithm outside the table, and `ATT-8` requires a failure when a declared attestation does not verify — an algorithm the implementation did not perform is one it did not verify.
 - **Absence is not a violation.** `ATT-1` constrains the member when it is present. A record that makes no signature claim has nothing to verify, which is a different answer from a signature that failed — and a verifier that reports its answers separately keeps the two apart (`ATT-12`).
 
-The reference tool takes an Ed25519 key as a JWK (RFC 8037) on each invocation, performs the `ed25519` algorithm of §6.2, reports the other two as unverified rather than checking them, and computes the bytes `ATT-6` defines with its own JCS serialiser rather than with a substitute ([ADR-0022](../docs/adr/ADR-0022-attestation-is-performed-in-the-standard-library.md), [ADR-0023](../docs/adr/ADR-0023-the-canonicaliser-is-jcs-not-json-dumps.md)).
+The reference tool takes an Ed25519 key as a JWK (RFC 8037) on each invocation, performs the `ed25519` algorithm of §6.2, reports the other two as unverified rather than checking them, compares the artifact's digest when one is supplied (`ATT-13`), and computes the bytes `ATT-6` defines with its own JCS serialiser rather than with a substitute ([ADR-0022](../docs/adr/ADR-0022-attestation-is-performed-in-the-standard-library.md), [ADR-0023](../docs/adr/ADR-0023-the-canonicaliser-is-jcs-not-json-dumps.md)).

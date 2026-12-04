@@ -1,6 +1,50 @@
 # HANDOFF
 
-## Last session — 2026-12-03 (third run: the exemption list audited rule by rule)
+## Last session — 2026-12-04 (second run: the prose audit documented and committed)
+
+**Did:** closed the session the previous run left green but undocumented — re-ran every check, wrote SESSION and MEMORY, and committed the normative-prose audit with its ADR.
+
+- **Re-verified before committing:** 306 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv in the scratch directory) and OK without it (7 schema tests skip, 299 run); `conform --coverage --verbose` 270/270 PASS, 112/156 rules referenced, 44 exempt, 0 uncovered, profile core 202 (86 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 86 of 270 run and 184 skipped under `core`-and-no-bridge; all seven examples validate; `variorum 0.17.0 (spec 0.1)`.
+- **Nothing in the tree needed repair.** The audit's numbers were re-derived by the running tests: `NormativeProseTests` green over `spec/00`–`06` (red if a keyword loses its rule or its citation), `VectorCountClaimTests` green at 270, and the coverage line sums to 156.
+- **SESSION and MEMORY written.** The SESSION entry records the corrected measurement (nine blocks, not eight), the four identifiers, the coverage move and the `ATT-13` narrowing; MEMORY adds three lessons — a keyword outside a rule paragraph is invisible to `CON-24`, a split can be right while its total is wrong, and a command can perform a rule while printing another rule's identifier.
+- **Committed and pushed; HEAD equals the remote after the push.**
+
+**Verified:** as above; the tree is clean after the commit.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **The four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string" — the schema is presence-only for three of them so 0.1 keeps accepting what it accepted, while the tool reads `name` and `model` as text because a number identifies nothing; and whether `REC-7`'s `model` should be typed in the schema, which today requires it but leaves it untyped. A fifth, smaller one: a JSON number with a zero fractional part (`"sequence": 1.0`) is an integer to JSON Schema draft 2020-12 and a float to the tool, so the schema accepts what `SCH-8` rejects; the difference is documented, not expressed.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- The six bridge documents stay outside `NormativeProseTests` on purpose; nothing yet tests that a future bridge's own sentences cite a rule rather than carrying a MUST of their own. A deliberate exclusion, not an oversight.
+- `ATT-8`/`ATT-9`/`ATT-13` remain exempt from the suite by design: a vector describes one record and carries no key or artifact. `variorum verify` is where the comparisons are performed, and the exemptions say so.
+- `CON-5`/`CON-6` live in §7.3 and stay outside the coverage contract's 156; counting them would be an ADR and a re-derivation of every coverage number.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-04 (the normative prose, given identifiers and a test)
+
+**Did:** finished the audit the previous run left in the tree and uncommitted — every RFC 2119 keyword in `spec/00`–`06` now opens a rule paragraph or cites one — after correcting the measurement it rested on, restructuring the changelog it had mis-sectioned, and making its claims about `ATT-13` exact.
+
+- **The measurement the audit rests on was wrong by one, and is now nine.** The previous run's ADR, changelog and test docstring said **eight** blocks carried a keyword outside a rule paragraph. Re-measured over `git archive HEAD` with the test's own `prose_units`, there were **nine**: §6.4's lead and its first step (two blocks, one obligation), §2.2's opaque scheme names, §10's MUST NOT and §10's SHOULD — five blocks carrying four obligations — plus §6.1, §2.2's duplicate of `SCH-10`, `P4` and `P3`. The docstring had the split right and the total wrong; the ADR had both off; all three now say nine and name what the five are.
+- **Four rule identifiers, and every restatement now cites.** `ATT-13` (§6.4) states the digest comparison a verifier must fail on — the only clause in the format that said it lived inside a numbered step — and forbids claiming the digest was verified when none was supplied; `SCH-11` (§2.3) the opacity of an unknown scheme name; `CORE-16` (§7) the prohibition on acting on an unrecognised member; `ATT-14` (§6.6) the SHOULD about requiring attestation. §6.4 is a procedure whose five steps cite `ID-3`, `ID-8`, `ATT-6`, `ATT-7` and `ATT-8`; `P4` cites `CORE-15`; §6.1 cites `ID-2`, `ID-7`, `ID-8`, `SCH-1` and `CORE-5`; §2.2's duplicate of `SCH-10` is gone; `P3` says "does not require", because it is a property of the standard and not an obligation with a bearer. `CON-3`/`CON-4` say "every MUST rule that constrains a record", a literal reading of the old phrase having been unsatisfiable since `ATT-8`/`ATT-9` and worse with `ATT-13`.
+- **What the previous run left broken, now repaired.** The `CHANGELOG` had a `### Fixed` header inserted inside the `### Added` list, so two older `Added` entries sat under `Fixed` and the file had two `Fixed` sections; the three new `Fixed` entries moved to the real section and the Added list is one list again. A relative link inside one of them (`../spec/06-attestation.md`, written for a file in a subdirectory) was dead from `CHANGELOG.md` and failed `LinkIntegrityTests`; it now reads `spec/06-attestation.md`.
+- **The claims about `ATT-13` were wider than the command.** Measured through the CLI: `variorum verify <record> --artifact <wrong file>` exits `1` before any key is involved, with `[ID-3] artifact digest mismatch` naming both digests, and `verify` with no artifact answers `2` without claiming the digest was verified. The ADR, the changelog and the `ATT-13` exemption now say that — the comparison is performed, the finding cites `ID-3`, which is the rule that defines the digest — instead of saying the command "performs `ATT-13`" as though it printed the identifier.
+- **`NormativeProseTests` proved to bite, again.** Removing `(CORE-16)` from §10's bullet failed the test naming `00-overview.md:191`; the file was restored from a scratch copy and compared byte for byte.
+- **Coverage:** `111/152` → `112/156` referenced, `41` → `44` exempt, `0` uncovered (112 + 44 = 156). `SCH-11` is referenced by `scheme/project-name-accepted`, the accept vector that already decided it; the other three are exempt with grounds `consumer`, `signing key`, `consumer`. No vector was added: 270 in fourteen groups, unchanged. No record rule constrains a shape here, so the schema and `SCHEMA_ENFORCED` are untouched; tool 0.17.0 unchanged.
+
+**Verified:** 306 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (7 schema tests skip, 299 run); `conform --coverage --verbose` 270/270 PASS, 112/156 referenced, 44 exempt, 0 uncovered, profile core 202 (86 + 116), lineage 14, recipe 43, attestation 11, six bridges 19/16/34/18/11/18, closing at 86 of 270 run and 184 skipped under `core`-and-no-bridge; all seven examples validate; `variorum 0.17.0 (spec 0.1)`.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **The four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string" — the schema is presence-only for three of them so 0.1 keeps accepting what it accepted, while the tool reads `name` and `model` as text because a number identifies nothing; and whether `REC-7`'s `model` should be typed in the schema, which today requires it but leaves it untyped. A fifth, smaller one: a JSON number with a zero fractional part (`"sequence": 1.0`) is an integer to JSON Schema draft 2020-12 and a float to the tool, so the schema accepts what `SCH-8` rejects; the difference is documented, not expressed.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9` remain exempt from the suite by design: a vector describes one record and carries no key. `variorum verify` is where the comparison is performed, and the exemption says so. `ATT-13` joins them: the comparison needs the artifact's bytes, and the command fails on it before any key is read.
+- `CON-5`/`CON-6` live in §7.3 and stay outside the coverage contract's 156; counting them would be an ADR and a re-derivation of every coverage number.
+- **The prose scan covers `spec/00`–`06` only.** The six bridge documents quote C2PA's, SPDX's and SWHID's own normative text; a future bridge's own sentences must cite `CON-9`/`CON-28` as the existing five do, and nothing tests that yet — a deliberate exclusion, not an oversight.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-03 (third run: the exemption list audited rule by rule)
 
 **Did:** audited all 42 exemptions against their rules and against what the repository can now decide, found two defects of different kinds, and closed both with a rule that the file's own form makes checkable.
 

@@ -14,9 +14,9 @@ A record can conform to the format while the program that wrote it is wrong; a p
 
 ## 7.2 Record conformance
 
-**CON-3.** A record conforms to `core` if and only if it satisfies every MUST rule in [00-overview.md](00-overview.md), [01-identity.md](01-identity.md), [02-scheme.md](02-scheme.md) and — when `state` is present — [05-state.md](05-state.md).
+**CON-3.** A record conforms to `core` if and only if it satisfies every MUST rule that constrains a record in [00-overview.md](00-overview.md), [01-identity.md](01-identity.md), [02-scheme.md](02-scheme.md) and — when `state` is present — [05-state.md](05-state.md).
 
-**CON-4.** A record conforms to `lineage`, `recipe` or `attestation` if and only if it conforms to `core` and carries the corresponding member satisfying every MUST rule of its section ([03-lineage.md](03-lineage.md), [04-recipe.md](04-recipe.md), [06-attestation.md](06-attestation.md)).
+**CON-4.** A record conforms to `lineage`, `recipe` or `attestation` if and only if it conforms to `core` and carries the corresponding member satisfying every MUST rule of its section that constrains a record ([03-lineage.md](03-lineage.md), [04-recipe.md](04-recipe.md), [06-attestation.md](06-attestation.md)).
 
 The member is what defines the class. A record without `recipe` is not a `recipe` record, whatever its producer intended.
 

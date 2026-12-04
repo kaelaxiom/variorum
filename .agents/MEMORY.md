@@ -290,3 +290,21 @@ The audit of 42 free-text reasons produced a judgement that would be stale at th
 `test_every_ground_is_used_at_least_once` compares the set of grounds the reasons use with the six the table defines. Reclassifying one `definition` reason as `storage` left five others, and the test passed; moving all six failed it. The test was right and the first proof was mistaken.
 
 **Lesson:** a bite proof for a set-equality test must empty the population, not move one member of it. When a mutation "passes", check whether it changed the property the test asserts before concluding the test is weak — and prefer the mutation that removes the whole class, because that is the change a real defect would make.
+
+## 2026-12-04 — A normative keyword outside a rule paragraph is an obligation no mechanism can see
+
+`CON-24` counts rule *identifiers*, and the coverage contract references or exempts identifiers; neither reads a paragraph. A block-by-block scan of `spec/00`–`06` found nine blocks carrying an RFC 2119 keyword outside a rule paragraph, five of them an obligation no rule stated — including the format's only clause that verification fails when the bytes and the digest disagree, buried in a numbered step of §6.4.
+
+**Lesson:** when the contract counts identifiers, scan the prose for the keywords themselves — fenced blocks excluded, a list item joined with its continuation lines — and treat every hit as either a rule to name or a restatement to cite. A procedure's steps are applications of rules stated elsewhere: cite `ID-3`, `ATT-6`, `ATT-8` there rather than letting a step carry a MUST of its own, because a step has no identifier and a MUST without one is invisible to every vector and every exemption. And a keyword addressed to the standard itself ("adopting must not require…") has no bearer; write it as a property, not an obligation.
+
+## 2026-12-04 — A split re-derived correctly can still leave the total wrong
+
+The audit's ADR, changelog and test docstring said **eight** blocks carried a keyword outside a rule paragraph. Re-measured with the test's own scanner: nine. The docstring's split (five obligations plus four other) was right and its total wrong; the ADR had both off. The total had been written from a running count of findings, and the split overlapped where §6.4 spans its lead and its first step — two blocks, one obligation.
+
+**Lesson:** when a sentence states both a split and a total, derive both in one pass and print them together; a total written by hand beside a measured split is the number nobody re-runs. When two blocks carry one obligation, count blocks and obligations separately and say which each number is — the overlap is where an off-by-one hides, and it looks like arithmetic rather than a defect.
+
+## 2026-12-04 — A command can perform a rule and print another rule's identifier
+
+The changelog and the `ATT-13` exemption first said `variorum verify --artifact` "performs `ATT-13`". Measured: it exits `1` before any key is read, printing `[ID-3] artifact digest mismatch` with both digests. The comparison `ATT-13` requires is performed, and the finding cites `ID-3`, the rule that defines the digest — one rule implemented, another rule's name in the output.
+
+**Lesson:** when a document says a command performs a rule, run the command and quote the identifier it actually prints. "Performs X" and "reports X" are different claims, and a reader who greps the output for X's identifier finds nothing — which reads as a missing implementation rather than a naming choice. State both: what was done, and which rule the finding cites.

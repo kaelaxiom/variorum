@@ -39,8 +39,8 @@
     {
       "name": "scheme/project-name-accepted",
       "class": "core",
-      "description": "A project-specific name is opaque to the consumer and valid without a prefix; the prefix is only a SHOULD (SCH-10).",
-      "rules": ["SCH-2", "SCH-10"],
+      "description": "A project-specific name is opaque to the consumer and valid without a prefix; the prefix is only a SHOULD (SCH-10), and an unknown name is not an error (SCH-11).",
+      "rules": ["SCH-2", "SCH-10", "SCH-11"],
       "patch": { "scheme": { "name": "dv", "version": "dv-001" } },
       "expect": { "valid": true }
     },

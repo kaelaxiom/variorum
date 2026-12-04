@@ -36,6 +36,61 @@ SKIP_DIRS = {".git", "__pycache__", ".mypy_cache", ".pytest_cache"}
 RULE_TABLE_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|", re.MULTILINE)
 BRIDGE_HEADING = re.compile(r"^##\s+(90\.\d+)\b", re.MULTILINE)
 BRIDGE_REFERENCE = re.compile(r"§(90\.\d+)")
+#: A paragraph that opens with a rule identifier: where a rule is stated.
+RULE_PARAGRAPH = re.compile(r"^\*\*[A-Z][A-Z0-9]{1,4}-\d+\.\*\*")
+#: A citation of any rule this repository defines, which licenses a restatement.
+RULE_REFERENCE = re.compile(r"\b(?:CORE|ID|SCH|LIN|REC|STA|ATT|CON|SEM|C2P|SWH|SPDX|PROV|CYC)-\d+\b")
+#: The keywords §4 defines, in the capitals it defines them in.
+NORMATIVE_KEYWORD = re.compile(r"\b(?:MUST NOT|MUST|SHOULD NOT|SHOULD|MAY)\b")
+#: The paragraph that defines those keywords is the one place they name themselves.
+RFC2119_PARAGRAPH = "The key words **MUST**"
+#: A markdown list item, numbered or bulleted.
+LIST_ITEM = re.compile(r"^(?:[-*]|\d+\.)\s+")
+
+
+def prose_units(text: str) -> list[tuple[int, str]]:
+    """Return (line, text) for every paragraph and list item, fenced code excluded.
+
+    A list item is joined with its continuation lines, because one obligation
+    often wraps; a paragraph is joined the same way. Fenced blocks are skipped:
+    a JSON example is not a normative sentence.
+    """
+    units: list[tuple[int, str]] = []
+    block: list[tuple[int, str]] = []
+    fence = False
+
+    def flush() -> None:
+        nonlocal block
+        if not block:
+            return
+        if LIST_ITEM.match(block[0][1].lstrip()):
+            current: list[tuple[int, str]] = []
+            for number, raw in block:
+                if LIST_ITEM.match(raw.lstrip()):
+                    if current:
+                        units.append((current[0][0], " ".join(line.strip() for _, line in current)))
+                    current = [(number, raw)]
+                else:
+                    current.append((number, raw))
+            if current:
+                units.append((current[0][0], " ".join(line.strip() for _, line in current)))
+        else:
+            units.append((block[0][0], " ".join(raw.strip() for _, raw in block)))
+        block = []
+
+    for number, raw in enumerate(text.splitlines(), 1):
+        if raw.strip().startswith("```"):
+            flush()
+            fence = not fence
+            continue
+        if fence:
+            continue
+        if not raw.strip():
+            flush()
+            continue
+        block.append((number, raw))
+    flush()
+    return units
 
 
 def section_of(text: str, heading: str, stop: str, label: str) -> str:
@@ -357,6 +412,48 @@ class VectorCountClaimTests(unittest.TestCase):
                     "the unclaimed vector should be the control that proves a record without the claim is unaffected",
                 )
                 self.assertTrue(unclaimed[0]["expect"].get("valid"), "the unclaimed control must be an accept")
+
+
+class NormativeProseTests(unittest.TestCase):
+    """Every normative sentence in `spec/00`–`06` is a rule, or cites one.
+
+    `CON-24` counts rule *identifiers*; a MUST written in a paragraph that has
+    none is invisible to the coverage contract — no vector can cite it and no
+    exemption can retire it. Measured before
+    [ADR-0029](../docs/adr/ADR-0029-a-normative-sentence-is-a-rule-or-cites-one.md):
+    nine blocks in `spec/00`–`06` carried a keyword outside a rule paragraph,
+    five of them an obligation no rule stated. This test holds the count at
+    zero, so the next sentence that says MUST either becomes a rule or says
+    which rule it restates.
+
+    The six bridge documents are outside the scan on purpose: they quote other
+    standards' normative text (C2PA's own MUSTs, SPDX's section numbers), and a
+    foreign obligation is not this repository's to renumber.
+    """
+
+    def test_every_normative_sentence_is_a_rule_or_cites_one(self) -> None:
+        failures: list[str] = []
+        seen = 0
+        for number in range(0, 7):
+            path = next((ROOT / "spec").glob(f"{number:02d}-*.md"))
+            for line, unit in prose_units(path.read_text(encoding="utf-8")):
+                if not NORMATIVE_KEYWORD.search(unit):
+                    continue
+                seen += 1
+                if RULE_PARAGRAPH.match(unit.strip()):
+                    continue
+                if RULE_REFERENCE.search(unit):
+                    continue
+                if unit.lstrip().startswith(RFC2119_PARAGRAPH):
+                    continue
+                failures.append(f"{path.name}:{line}: {unit[:140]}")
+        self.assertGreater(seen, 100, "the scan found too few normative sentences to be checking anything")
+        self.assertEqual(
+            [],
+            failures,
+            "a normative sentence outside a rule paragraph is invisible to CON-24 (ADR-0029); "
+            "make it a rule or cite the rule it restates",
+        )
 
 
 if __name__ == "__main__":

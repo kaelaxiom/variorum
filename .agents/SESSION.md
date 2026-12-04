@@ -991,3 +991,39 @@ Answer the open item the second run left: whether any of the 42 remaining exempt
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - The 41 remaining reasons still carry judgements the ground does not make right (`CORE-11`, `STA-14`); the form makes them reviewable, which is the most a classification can do.
+
+# SESSION — 2026-12-04 (the normative prose, given identifiers and a test)
+
+## Objective
+
+Close the audit an earlier run began: every sentence in `spec/00`–`06` that carries an RFC 2119 keyword should either be a rule (a stable identifier) or cite one, so `CON-24` and the coverage contract can see it. The tree already held the specification edits, ADR-0029 and `NormativeProseTests`; it had no SESSION, no MEMORY and no commit.
+
+## Done
+
+- **The measurement the audit rests on was wrong by one, and is now nine.** Scanning `spec/00`–`06` block by block with the test's own `prose_units` found **nine** blocks carrying a keyword outside a rule paragraph, not eight: §6.4's lead and its first step (two blocks, one obligation), §2.2's opaque scheme names, §10's MUST NOT and §10's SHOULD — five blocks, four obligations — plus §6.1, §2.2's duplicate of `SCH-10`, `P4` and `P3`. The test docstring had the split right and the total wrong; the ADR had both off; all three now say nine and name the five.
+- **Four rule identifiers.** `ATT-13` (§6.4) states the digest comparison a verifier must fail on — the format's only clause that said so lived in a numbered step — and forbids claiming the digest was verified when none was supplied; `SCH-11` (§2.3) the opacity of an unknown scheme name; `CORE-16` (§7) the prohibition on acting on an unrecognised member; `ATT-14` (§6.6) the SHOULD about requiring attestation.
+- **Every restatement now cites.** §6.4 is a procedure whose five steps cite `ID-3`, `ID-8`, `ATT-6`, `ATT-7` and `ATT-8`; `P4` cites `CORE-15`; §6.1 cites `ID-2`, `ID-7`, `ID-8`, `SCH-1` and `CORE-5`; §2.2's duplicate of `SCH-10` is deleted; `P3` says "does not require" because a property of the standard has no bearer. `CON-3`/`CON-4` now say "every MUST rule that constrains a record".
+- **`NormativeProseTests`** reads `spec/00`–`06`, splits paragraphs and list items (joining a wrapped obligation), skips fenced blocks, and fails on any keyword outside a rule paragraph that neither opens a rule nor cites one. Removing `(CORE-16)` from §10 failed it naming `00-overview.md:191`; the file was restored byte for byte. The six bridge documents stay outside the scan: they quote other standards' normative text.
+- **The previous run's own defects were repaired.** A `### Fixed` header inserted inside `### Added` had put two old entries under `Fixed` and created two `Fixed` sections; a `../spec/06-attestation.md` link was dead from `CHANGELOG.md`; and the `ATT-13` claims were wider than the command — measured, `verify --artifact` exits `1` with `[ID-3]` naming both digests before any key is read, and with no artifact answers `2` without claiming the digest was verified.
+- **Coverage:** `111/152` → `112/156` referenced, `41` → `44` exempt, `0` uncovered (112 + 44 = 156). `SCH-11` is referenced by `scheme/project-name-accepted`; the other three are exempt with grounds `consumer`, `signing key`, `consumer`. No vector was added: 270 in fourteen groups. No record rule constrains a shape here, so the schema and `SCHEMA_ENFORCED` are untouched; tool 0.17.0.
+- **Committed on the second run of the day, which re-ran every check, wrote this entry and the MEMORY lessons, and pushed.** No code, vector or schema was authored in that run.
+
+## Verified
+
+- 306 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv under the scratch directory) and OK without it (7 schema tests skip, 299 run).
+- `conform --coverage --verbose` 270/270 PASS, 112/156 rules referenced, 44 exempt, 0 uncovered; profile core 202 (86 without a bridge claim, 116 bridge-only), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 of 270 run and 184 skipped under `core`-and-no-bridge.
+- All seven examples validate (the `software-tools-inventory` record with its known `REC-5` warning); `variorum 0.17.0 (spec 0.1)`.
+
+## Decisions
+
+- **An obligation belongs to a rule, not to a paragraph.** Coverage counts identifiers; a MUST written outside a rule paragraph is invisible to `CON-24`, to every vector and to every exemption. ADR-0029 records the four options and why a lint with an allowlist was refused: it can say "this is prose" but cannot make the prose citable.
+- **A procedure cites the rules its steps apply.** §6.4 keeps its steps and loses its own MUST; the one clause no rule carried became `ATT-13`. `ATT-13` is not folded into `ATT-8` because the evidence differs — a key versus the artifact's bytes.
+- **The bridges stay outside the scan.** They quote C2PA's, SPDX's and SWHID's own normative text; a foreign obligation is not this repository's to renumber, and a lint that flagged it would teach authors to mangle the quotation.
+- **A count is re-derived from one scan.** The split and the total were written from a running count; re-measuring with the test's own scanner is what found the ninth block.
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- The bridge documents' own sentences are not scanned: nothing yet tests that a future bridge quotes its foreign normative text without writing its own MUST outside a rule paragraph.

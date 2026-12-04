@@ -47,9 +47,9 @@ A record may carry all four, or only the first two.
 
 **P2 — The version is a claim; the record is the evidence.** A version label is metadata asserted by a producer. The record states who asserted it and against which scheme.
 
-**P3 — Wrap, don't replace.** Adopting Variorum MUST NOT require a project to renumber its releases or change its existing scheme. A record is additive.
+**P3 — Wrap, don't replace.** Adopting Variorum does not require a project to renumber its releases or change its existing scheme. A record is additive.
 
-**P4 — The record is a sidecar.** Metadata MUST NOT be embedded inside the artifact, because embedding changes the bytes and therefore invalidates the identity it would define.
+**P4 — The record is a sidecar.** Metadata MUST NOT be embedded inside the artifact (`CORE-15`), because embedding changes the bytes and therefore invalidates the identity it would define.
 
 **P5 — Graded conformance.** A project may adopt identity and scheme only. Lineage, recipe and attestation are separate conformance classes.
 
@@ -125,7 +125,7 @@ Implementations declare conformance per class. A record is described by the high
 
 ### 6.1 `core`
 
-Identity and scheme. A record MUST carry a valid digest, a derivable `id`, a scheme reference, and a creation timestamp. This is the minimum a project can adopt, and it is enough to answer *which bytes is this* and *which label does the project give it*.
+Identity and scheme. A record MUST carry a valid digest (`ID-2`), a derivable `id` (`ID-7`, `ID-8`), a scheme reference (`SCH-1`) and a creation timestamp (`CORE-5`). This is the minimum a project can adopt, and it is enough to answer *which bytes is this* and *which label does the project give it*.
 
 ### 6.2 `lineage`
 
@@ -155,7 +155,9 @@ A declaration is a claim, and a claim that can be false is worse than silence. `
 
 **CORE-11.** Extensions MUST NOT redefine the semantics of a core member.
 
-Bridges to adjacent standards live in `spec/90-extensions/`. A bridge may define keys under `extensions` and rules for the records that claim them; it may not add a MUST to any section above. The SemVer bridge is the first (`SEM-1`…`SEM-7` in [90-extensions/semver.md](90-extensions/semver.md)).
+**CORE-16.** A consumer MUST NOT act on a member it does not recognise: an unknown member, or an extension key whose semantics it has not implemented, is to be ignored (`CORE-3`), never obeyed. Tolerating a claim and giving effect to it are different answers, and only the first is required.
+
+Bridges to adjacent standards live in `spec/90-extensions/`. A bridge may define keys under `extensions` and rules for the records that claim them; it may not add a requirement to any section above. The SemVer bridge is the first (`SEM-1`…`SEM-7` in [90-extensions/semver.md](90-extensions/semver.md)).
 
 ## 8. Relationship to existing standards
 
@@ -184,9 +186,9 @@ Bridges to adjacent standards live in `spec/90-extensions/`. A bridge may define
 ## 10. Security considerations
 
 - **The digest proves integrity, not authorship.** Anyone can compute `sha256:` of any file. Authorship comes from `attestation`, and even then only establishes who signed.
-- **A record can be rewritten while the artifact stays the same.** Records are not part of the artifact. Consumers SHOULD require attestation when the record's claims carry consequences.
+- **A record can be rewritten while the artifact stays the same.** Records are not part of the artifact. Consumers SHOULD require attestation when the record's claims carry consequences (`ATT-14`).
 - **Signature scope is the record, not the artifact.** Attestation binds a record to a digest. The binding is only as strong as the reader's decision to recompute the digest.
-- **Ignoring unknown members is a security-relevant rule.** It permits extensions, and it also permits an attacker to add fields a naive consumer might honour. Consumers MUST NOT act on unrecognised members.
+- **Ignoring unknown members is a security-relevant rule.** It permits extensions, and it also permits an attacker to add fields a naive consumer might honour. Consumers MUST NOT act on unrecognised members (`CORE-16`).
 
 ## 11. Acknowledgements
 

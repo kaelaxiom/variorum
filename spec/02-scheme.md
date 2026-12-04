@@ -22,7 +22,7 @@ How a record points at the version scheme a project already uses, without alteri
 
 ## 2.2 Scheme registry
 
-The following names are reserved and carry the stated meaning. The list is informative; a consumer that does not know a scheme name MUST treat it as opaque.
+The following names are reserved and carry the stated meaning. The list is informative; a consumer that does not know a scheme name MUST treat it as opaque (`SCH-11`).
 
 | Name | Meaning | Ordering defined by |
 |---|---|---|
@@ -38,11 +38,9 @@ The following names are reserved and carry the stated meaning. The list is infor
 | `custom` | A project-specific label with no shared semantics | Project documentation |
 | `none` | The project assigns no version label | — |
 
-Custom schemes outside this list SHOULD use the `x-` form: `x-du-vortoj-dv`.
-
 **SCH-10.** A scheme name that is not in the reserved table SHOULD carry the `x-` prefix, so that a name a project invents today does not collide with a name this table reserves tomorrow.
 
-The prefix is a recommendation, not a requirement: a lowercase name outside the table is opaque to every consumer and valid (SCH-2). A consumer that does not recognise `dv` MUST NOT reject the record, and MUST NOT guess what it means.
+The prefix is a recommendation, not a requirement: a lowercase name outside the table is opaque to every consumer and valid (`SCH-2`). A consumer that does not recognise `dv` MUST NOT reject the record, and MUST NOT guess what it means (`SCH-11`).
 
 ## 2.3 Ordering is not Variorum's business
 
@@ -53,6 +51,8 @@ The prefix is a recommendation, not a requirement: a lowercase name outside the 
 **SCH-7.** Variorum MUST treat the version string as opaque. A producer MUST NOT depend on a consumer parsing it, and a consumer MUST NOT normalise, trim, case-fold or rewrite it.
 
 Rationale: the moment Variorum parses version strings it becomes a competing scheme with an incomplete implementation of every other scheme. The value of wrapping is that the wrapped thing stays authoritative.
+
+**SCH-11.** A consumer MUST treat a scheme name it does not recognise as opaque: it MUST NOT reject the record because the name is absent from §2.2, and MUST NOT read a meaning into the name. Because the registry is informative (`SCH-2`), a name it does not list is a label the project chose, not an error — and the record is valid whether or not the reader has heard of the scheme.
 
 ## 2.4 When the scheme has no ordering
 
