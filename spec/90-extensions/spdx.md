@@ -2,7 +2,7 @@
 
 How a Variorum record cites the bill of materials that describes an artifact's contents — and why this is the one bridge where a foreign checksum *can* equal the digest, which makes pointing more important here than anywhere else.
 
-**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and adds no MUST to `core` (see [ADR-0013](../../docs/adr/ADR-0013-spdx-bridge-points-at-the-sbom.md)).
+**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and states no obligation a `core` record would have to meet (`CORE-3`; see [ADR-0013](../../docs/adr/ADR-0013-spdx-bridge-points-at-the-sbom.md)).
 
 The vocabulary here follows the SPDX specification, version 2.3.1 (`https://spdx.github.io/spdx-spec/v2.3/`). Terms such as *SPDX document*, *document namespace*, *package*, *file*, *SPDX identifier*, *checksum*, *package verification code* and *relationship* are used with the meaning that document gives them and are not redefined here. Its clauses are cited by number: §6 for the document itself, §7 for packages, §8 for files, §11 for relationships, and Annex K for how SPDX itself recommends verifying a package.
 

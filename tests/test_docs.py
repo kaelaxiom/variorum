@@ -46,6 +46,8 @@ NORMATIVE_KEYWORD = re.compile(r"\b(?:MUST NOT|MUST|SHOULD NOT|SHOULD|MAY)\b")
 RFC2119_PARAGRAPH = "The key words **MUST**"
 #: A markdown list item, numbered or bulleted.
 LIST_ITEM = re.compile(r"^(?:[-*]|\d+\.)\s+")
+#: A blockquote marks a quotation of another document, not this one's prose.
+QUOTATION_MARK = ">"
 
 
 def prose_units(text: str) -> list[tuple[int, str]]:
@@ -414,39 +416,71 @@ class VectorCountClaimTests(unittest.TestCase):
                 self.assertTrue(unclaimed[0]["expect"].get("valid"), "the unclaimed control must be an accept")
 
 
+def normative_units(text: str) -> list[tuple[int, str]]:
+    """Every paragraph or list item that carries an RFC 2119 keyword, fenced code excluded."""
+    return [(line, unit) for line, unit in prose_units(text) if NORMATIVE_KEYWORD.search(unit)]
+
+
+def normative_offenders(units: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """The units that are neither a rule, a citation, a quotation, nor §4's definition.
+
+    Three allowances, and only three. A paragraph that opens with a rule
+    identifier states a rule; a unit that names any rule this repository defines
+    restates it; and a **blockquote** is a quotation of another document — the
+    mark is how a bridge copies a foreign obligation word for word without this
+    repository claiming its capitals. §4's own paragraph defines the keywords,
+    which is the one place they name themselves.
+    """
+    offenders: list[tuple[int, str]] = []
+    for line, unit in units:
+        stripped = unit.lstrip()
+        if stripped.startswith(QUOTATION_MARK):
+            continue
+        if RULE_PARAGRAPH.match(stripped):
+            continue
+        if RULE_REFERENCE.search(unit):
+            continue
+        if stripped.startswith(RFC2119_PARAGRAPH):
+            continue
+        offenders.append((line, unit))
+    return offenders
+
+
 class NormativeProseTests(unittest.TestCase):
-    """Every normative sentence in `spec/00`–`06` is a rule, or cites one.
+    """Every normative sentence the specification ships is a rule, or cites one.
 
     `CON-24` counts rule *identifiers*; a MUST written in a paragraph that has
     none is invisible to the coverage contract — no vector can cite it and no
     exemption can retire it. Measured before
     [ADR-0029](../docs/adr/ADR-0029-a-normative-sentence-is-a-rule-or-cites-one.md):
     nine blocks in `spec/00`–`06` carried a keyword outside a rule paragraph,
-    five of them an obligation no rule stated. This test holds the count at
-    zero, so the next sentence that says MUST either becomes a rule or says
-    which rule it restates.
+    five of them an obligation no rule stated. Measured before
+    [ADR-0030](../docs/adr/ADR-0030-a-bridge-reports-a-foreign-rule-or-cites-its-own.md),
+    fifteen blocks in the six bridge documents did: six Status lines that used
+    the word MUST as a noun, a bridge's own obligation restating a rule it did
+    not name, and eight sentences that spoke C2PA's and SWHID's obligations in
+    those standards' own capitals.
 
-    The six bridge documents are outside the scan on purpose: they quote other
-    standards' normative text (C2PA's own MUSTs, SPDX's section numbers), and a
-    foreign obligation is not this repository's to renumber.
+    The bridge documents are scanned as well, because a bridge states two kinds
+    of sentence and only one of them is foreign: its own rules and their
+    restatements are this repository's and carry identifiers, while a foreign
+    obligation is *reported* in the reporting voice — or copied verbatim into a
+    blockquote, which the scan reads as a quotation rather than as a claim.
     """
 
-    def test_every_normative_sentence_is_a_rule_or_cites_one(self) -> None:
-        failures: list[str] = []
+    def scan(self, paths: list[Path]) -> tuple[int, list[str]]:
+        """Read each document once; return how many normative sentences it holds and the offenders."""
         seen = 0
-        for number in range(0, 7):
-            path = next((ROOT / "spec").glob(f"{number:02d}-*.md"))
-            for line, unit in prose_units(path.read_text(encoding="utf-8")):
-                if not NORMATIVE_KEYWORD.search(unit):
-                    continue
-                seen += 1
-                if RULE_PARAGRAPH.match(unit.strip()):
-                    continue
-                if RULE_REFERENCE.search(unit):
-                    continue
-                if unit.lstrip().startswith(RFC2119_PARAGRAPH):
-                    continue
-                failures.append(f"{path.name}:{line}: {unit[:140]}")
+        failures: list[str] = []
+        for path in paths:
+            units = normative_units(path.read_text(encoding="utf-8"))
+            seen += len(units)
+            failures += [f"{path.name}:{line}: {unit[:140]}" for line, unit in normative_offenders(units)]
+        return seen, failures
+
+    def test_every_normative_sentence_in_the_core_sections_is_a_rule_or_cites_one(self) -> None:
+        paths = [next((ROOT / "spec").glob(f"{number:02d}-*.md")) for number in range(0, 7)]
+        seen, failures = self.scan(paths)
         self.assertGreater(seen, 100, "the scan found too few normative sentences to be checking anything")
         self.assertEqual(
             [],
@@ -454,6 +488,39 @@ class NormativeProseTests(unittest.TestCase):
             "a normative sentence outside a rule paragraph is invisible to CON-24 (ADR-0029); "
             "make it a rule or cite the rule it restates",
         )
+
+    def test_every_normative_sentence_in_a_bridge_is_a_rule_or_cites_one(self) -> None:
+        seen, failures = self.scan(sorted((ROOT / "spec" / "90-extensions").glob("*.md")))
+        self.assertGreater(seen, 40, "the scan found too few bridge sentences to be checking anything")
+        self.assertEqual(
+            [],
+            failures,
+            "a bridge's own obligation needs a rule identifier, and a foreign one is reported "
+            "in the reporting voice or quoted in a blockquote (ADR-0030)",
+        )
+
+    def test_the_scan_reads_a_rule_a_citation_a_quotation_and_a_bare_keyword(self) -> None:
+        """The scan is the argument, so prove each allowance and that the defect is caught."""
+        text = "\n".join(
+            [
+                "**CORE-9.** A record MUST be a JSON object.",
+                "",
+                "A restatement that says MUST and names the rule it restates (`CORE-3`).",
+                "",
+                "A sentence that says MUST and cites nothing.",
+                "",
+                "> C2PA §9.3: soft bindings MUST NOT be used as hard bindings.",
+                "",
+                "```",
+                "A fenced example MAY say anything.",
+                "```",
+            ]
+        )
+        units = normative_units(text)
+        self.assertEqual(4, len(units), "the fenced block is an example, not a normative sentence")
+        offenders = normative_offenders(units)
+        self.assertEqual(1, len(offenders), offenders)
+        self.assertEqual(5, offenders[0][0], "the bare obligation is the only offender, on line 5")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 Bridges between Variorum and adjacent standards. Each file states what the other standard does, what Variorum does, and how the two coexist without either absorbing the other.
 
-Nothing here modifies the core specification. An extension may add keys under `extensions`, and may define a mapping in both directions; it may not redefine a core member (`CORE-11`) and may not add a MUST to a core section.
+Nothing here modifies the core specification. An extension may add keys under `extensions`, and may define a mapping in both directions; it may not redefine a core member (`CORE-11`) and may not add an obligation to a core section.
 
 ## Written
 

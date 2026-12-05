@@ -308,3 +308,15 @@ The audit's ADR, changelog and test docstring said **eight** blocks carried a ke
 The changelog and the `ATT-13` exemption first said `variorum verify --artifact` "performs `ATT-13`". Measured: it exits `1` before any key is read, printing `[ID-3] artifact digest mismatch` with both digests. The comparison `ATT-13` requires is performed, and the finding cites `ID-3`, the rule that defines the digest — one rule implemented, another rule's name in the output.
 
 **Lesson:** when a document says a command performs a rule, run the command and quote the identifier it actually prints. "Performs X" and "reports X" are different claims, and a reader who greps the output for X's identifier finds nothing — which reads as a missing implementation rather than a naming choice. State both: what was done, and which rule the finding cites.
+
+## 2026-12-04 — An exclusion with a reason is still an exclusion
+
+ADR-0029 left the six bridge documents out of the prose scan with a correct reason — they quote C2PA's, SPDX's and SWHID's normative text, and a lint that flagged a foreign MUST would teach authors to mangle the quotation — and the reason covered far more than quotations: measured, fifteen blocks carried a keyword no rule could cite, five of them foreign and ten of them this document's own.
+
+**Lesson:** a blanket exclusion justified by the hardest case in the set excuses every easier case beside it. When the reason protects one shape, make the scan able to see that shape — here, a blockquote marking a quotation — and leave the rest of the document inside the check. "The lint would be wrong about X" is an argument for a marker, not for silence about Y.
+
+## 2026-12-04 — A citation licenses the paragraph, not the sentence
+
+`spec/90-extensions/README.md` read "it may not redefine a core member (`CORE-11`) and may not add a MUST to a core section": the first clause cites a rule, and that citation let the second pass the scan although no rule states it and the MUST there is a noun. The same weakness applies to the new bridge scan and to the one ADR-0029 shipped for `spec/00`–`06`.
+
+**Lesson:** when the unit of a prose check is the paragraph, one citation anywhere in it covers every keyword in it. Keep such paragraphs short enough to review sentence by sentence, and read "it passes the scan" as saying nothing about the sentence in front of you — the scan finds a keyword with no rule in the paragraph, not a claim with no rule behind it.

@@ -2,7 +2,7 @@
 
 How a Variorum record carries a Semantic Versioning 2.0.0 label without touching SemVer's grammar or its precedence.
 
-**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and adds no MUST to `core` (see [ADR-0009](../../docs/adr/ADR-0009-semver-bridge-is-opt-in.md)).
+**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and states no obligation a `core` record would have to meet (`CORE-3`; see [ADR-0009](../../docs/adr/ADR-0009-semver-bridge-is-opt-in.md)).
 
 ## 90.1 The claim
 
@@ -100,7 +100,7 @@ Build metadata is removed before the comparison on purpose. A project may tag `v
 
 **SEM-7.** A record claiming this bridge SHOULD carry `scheme.authority` equal to `https://semver.org/spec/v2.0.0.html`.
 
-A violated SHOULD is a warning, never a rejection (ADR-0005). The recommendation exists because `scheme.authority` is what tells a reader which document defines the label; for a reserved scheme name the answer is known, and stating it costs one line.
+A violated SHOULD is a warning, never a rejection (`CON-8`; ADR-0005). The recommendation exists because `scheme.authority` is what tells a reader which document defines the label; for a reserved scheme name the answer is known, and stating it costs one line.
 
 ## 90.8 Mapping in both directions
 

@@ -2,11 +2,11 @@
 
 How a Variorum record cites the CycloneDX bill of materials that describes an artifact's contents — and why this pointer has to carry two values where the SPDX bridge carries one.
 
-**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and adds no MUST to `core` (see [ADR-0020](../../docs/adr/ADR-0020-cyclonedx-bridge-pins-a-bom-revision.md)).
+**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and states no obligation a `core` record would have to meet (`CORE-3`; see [ADR-0020](../../docs/adr/ADR-0020-cyclonedx-bridge-pins-a-bom-revision.md)).
 
 The vocabulary here follows the CycloneDX specification, version 1.7, published as ECMA-424 2nd edition (December 2025), and its JSON schema at `https://cyclonedx.org/schema/bom-1.7.schema.json` — the document the specification's own repository calls "the reference implementation for the standard". CycloneDX 1.6 is the edition ECMA-424 1st edition (June 2024) standardises, and its schema is `bom-1.6.schema.json`. Clauses are cited by number: §5.3 for the object model, §6.1–§6.5 for the BOM and its metadata, §6.6.1 for components, and §6.6.1.16 for their hashes.
 
-Three edition facts belong before the first rule. 1.6 and 1.7 agree on the shape of every member this bridge reads: the two published schemas were compared in full, and the differences — all additions, deprecations or editorial edits elsewhere in the document — are enumerated in §90.7. Earlier editions are not named: this bridge was not verified against them, and a record MUST NOT claim what was not checked. CycloneDX exists in JSON, XML and Protocol Buffers renderings with one object model; this bridge names a document, and the reference command reads the JSON rendering (§90.10).
+Three edition facts belong before the first rule. 1.6 and 1.7 agree on the shape of every member this bridge reads: the two published schemas were compared in full, and the differences — all additions, deprecations or editorial edits elsewhere in the document — are enumerated in §90.7. Earlier editions are not named: this bridge was not verified against them, and a record that claimed one would state an edition the bridge does not define (`CYC-2`). CycloneDX exists in JSON, XML and Protocol Buffers renderings with one object model; this bridge names a document, and the reference command reads the JSON rendering (§90.10).
 
 ## 90.1 The claim
 

@@ -2,7 +2,7 @@
 
 How a Variorum record points at a Content Credentials manifest without copying it, and which of the two documents answers which question.
 
-**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and adds no MUST to `core` (see [ADR-0011](../../docs/adr/ADR-0011-c2pa-bridge-references-the-manifest.md)).
+**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and states no obligation a `core` record would have to meet (`CORE-3`; see [ADR-0011](../../docs/adr/ADR-0011-c2pa-bridge-references-the-manifest.md)).
 
 The vocabulary here follows the C2PA 2.2 specification, *Content Credentials: C2PA Technical Specification* (`https://spec.c2pa.org/specifications/specifications/2.2/specs/C2PA_Specification.html`). Terms such as *asset*, *manifest*, *manifest store*, *claim*, *hard binding* and *ingredient* are used with the meaning that document gives them and are not redefined here.
 
@@ -38,7 +38,7 @@ C2PA owns the manifest and this bridge does not restate it. For the purposes of 
 1. **Storage.** A manifest store is a JUMBF structure, either embedded in the asset (for example an `APP11` segment in JPEG, a `caBX` chunk in PNG, a `uuid` box in ISO BMFF) or stored externally and located by reference or URI, served with the media type `application/c2pa` (§11.4).
 2. **Structure.** A manifest store contains one or more manifests; the *active* manifest is the last manifest in the store (§15.5.1). Each manifest combines assertions, a claim and a claim signature (§2.3.4–2.3.7, §10, §11).
 3. **Identity.** A manifest is identified by a `urn:c2pa:` URN; a C2PA asset is identified by the URN of its active manifest (§8.1). That identifier is *not* a hash of the asset.
-4. **Binding.** A manifest carries at most one assertion defining a hard binding — a cryptographic hash over the asset's bytes minus declared exclusion ranges — and may carry none; it may carry several soft bindings. An embedded manifest cannot hash the bytes it is written into, so the manifest store is normally one of the excluded ranges (§9.1, §9.2, §18.5). Soft bindings (fingerprints, watermarks) match derived renditions and MUST NOT be used as hard bindings (§9.3).
+4. **Binding.** A manifest carries at most one assertion defining a hard binding — a cryptographic hash over the asset's bytes minus declared exclusion ranges — and may carry none; it may carry several soft bindings. An embedded manifest cannot hash the bytes it is written into, so the manifest store is normally one of the excluded ranges (§9.1, §9.2, §18.5). Soft bindings (fingerprints, watermarks) match derived renditions and cannot serve as hard bindings (§9.3).
 5. **History inside the asset.** Ingredients (`c2pa.ingredient.v3`) record the inputs an asset was produced from, and actions (`c2pa.actions.v2`) record what was done to it, including generative provenance via `digitalSourceType`.
 6. **Signing.** The claim is signed (a COSE signature), and validation involves the signer's X.509 chain, C2PA trust lists, timestamps and revocation information (§13–§15).
 
@@ -46,7 +46,7 @@ C2PA owns the manifest and this bridge does not restate it. For the purposes of 
 
 A Variorum record identifies bytes (`ID-1`–`ID-3`); a C2PA manifest identifies an asset and binds it to bytes through a hard binding whose excluded ranges normally include the manifest store itself. The two hashes answer different questions, and conflating them produces records that look right and verify wrong.
 
-**When the manifest is embedded**, signing modifies the file. The digest of the signed file, and therefore the record's `id`, differs from the digest of the same image before signing. Both records are correct; they describe different bytes. The C2PA hard binding, meanwhile, hashes the image content with the manifest excluded, so it is not the digest of the file and MUST NOT be recorded as `artifact.digest`.
+**When the manifest is embedded**, signing modifies the file. The digest of the signed file, and therefore the record's `id`, differs from the digest of the same image before signing. Both records are correct; they describe different bytes. The C2PA hard binding, meanwhile, hashes the image content with the manifest excluded, so it is not the digest of the file: a record that copied it as `artifact.digest` would violate `ID-3`, which requires the digest of the exact bytes.
 
 **When the manifest is external**, the artifact's bytes may be untouched. If the manifest's hard binding covers the whole asset with no exclusions and uses SHA-256, then its value and `artifact.digest` are the same 32 bytes written two ways: C2PA carries them as a CBOR byte string, Variorum as 64 lowercase hexadecimal characters after `sha256:`. This equality is a consequence, not a rule: a producer records the digest of the bytes it has, not the hash it read in a manifest.
 

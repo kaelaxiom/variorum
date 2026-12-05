@@ -1027,3 +1027,36 @@ Close the audit an earlier run began: every sentence in `spec/00`–`06` that ca
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - The bridge documents' own sentences are not scanned: nothing yet tests that a future bridge quotes its foreign normative text without writing its own MUST outside a rule paragraph.
+
+# SESSION — 2026-12-04 (the bridge documents, under the same prose contract)
+
+## Objective
+
+Close the exclusion ADR-0029 left: the six bridge documents were outside `NormativeProseTests` because they quote other standards' normative text, and nothing measured whether their own sentences carried a MUST with no rule behind it. Bring them into the scan without forcing a verbatim quotation to be paraphrased.
+
+## Done
+
+- **Measured first, with ADR-0029's own prose units.** Fifteen blocks in `spec/90-extensions/*.md` carried an RFC 2119 keyword that neither opened a rule paragraph nor cited a rule. They were four defects wearing one shape: **six** Status lines using MUST as a noun ("adds no MUST to `core`") for a property with no bearer; **five** foreign obligations spoken in the foreign capitals (C2PA §9.3's "soft bindings … MUST NOT be used as hard bindings", and SWHID's four producer constraints under `SWH-4`); **three** of this repository's own obligations that had lost their citation (`c2pa.md`'s digest boundary is `ID-3`, `cyclonedx.md`'s edition paragraph is `CYC-2`, `semver.md`'s warning is `CON-8`); and **one** permission addressed to a parser (`swhid.md`: "A lenient parser MAY accept an uppercase identifier"). `README.md` and `spec/90-extensions/README.md` carried the first defect in the same words.
+- **Repaired at the sentence.** The six Status lines now say "states no obligation a `core` record would have to meet (`CORE-3`)"; the three restatements cite their rules; the five foreign obligations moved to the reporting voice with their foreign sections still cited; the parser permission became prose. No rule identifier was added or removed.
+- **The scanner became a function with a test of its own.** `normative_units` collects every paragraph and list item carrying a keyword; `normative_offenders` drops the ones that open a rule paragraph, name a rule, or begin with `>`. `test_the_scan_reads_a_rule_a_citation_a_quotation_and_a_bare_keyword` feeds them a synthetic document with all four shapes plus a fenced block and asserts exactly one finding, on the bare sentence — before this, the allowances were exercised only by the real specification, where a wrong allowance fails nothing. `test_every_normative_sentence_in_a_bridge_is_a_rule_or_cites_one` reads `spec/90-extensions/*.md` and must see more than forty normative sentences.
+- **Proved to bite:** `MUST NOT claim what was not checked` put back into `cyclonedx.md` failed naming `cyclonedx.md:9`; the file was restored from a scratch copy and compared byte for byte; the suite went green again.
+- **ADR-0030** records the four options, why a regex over `§` was refused (a bridge cites its own `§90.N` and a foreign `§6.3.3` in the same paragraph), why a blockquote is the mark (mechanical, visible in a diff, already read as someone else's words), and the limitation that one citation licenses every keyword in the same paragraph. ADR-0029 is annotated where its present-tense consequence is now superseded.
+
+## Verified
+
+- 308 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv in the scratch directory) and OK without it (7 schema tests skip, 301 run).
+- `conform --coverage --verbose` 270/270 PASS, 112/156 rules referenced, 44 exempt, 0 uncovered; profile core 202 (86 without a bridge claim, 116 bridge-only), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 of 270 run and 184 skipped under `core`-and-no-bridge.
+- All seven examples validate; `variorum 0.17.0 (spec 0.1)`.
+
+## Decisions
+
+- **A quotation is marked as one.** A blockquote is the only form the scan accepts for a verbatim foreign obligation; the alternative — teaching the scanner to recognise foreign text — cannot be implemented without guessing whether a sentence claims something on this document's authority.
+- **A foreign obligation is reported, not restated.** "MUST NOT be used as hard bindings" states C2PA's rule as this repository's; "cannot serve as hard bindings (§9.3)" states it as C2PA's. `SWH-4` keeps its capitals because it binds a record, and the bullets under it lose theirs because they describe SWHID's constraints.
+- **No new rule identifier.** Every one of the fifteen was a property statement, a lost citation or a foreign sentence; adding rules for them would have inflated the coverage denominator with obligations no implementation has.
+- **The test is stated with its limits.** A citation licenses the whole paragraph, attribution is a reviewer's check, and whether a cited rule says what the sentence claims is not machine-decidable. All three are in ADR-0030.
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.

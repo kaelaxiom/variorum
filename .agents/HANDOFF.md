@@ -1,6 +1,27 @@
 # HANDOFF
 
-## Last session — 2026-12-04 (second run: the prose audit documented and committed)
+## Last session — 2026-12-04 (fourth run: the bridges under the prose contract)
+
+**Did:** closed the exclusion [ADR-0029](../docs/adr/ADR-0029-a-normative-sentence-is-a-rule-or-cites-one.md) left in place — the six bridge documents are now scanned by `NormativeProseTests` — after measuring fifteen blocks in them and repairing each at the sentence.
+
+- **The measurement, with ADR-0029's own prose units:** `spec/90-extensions/*.md` held **fifteen** blocks carrying an RFC 2119 keyword that neither opened a rule paragraph nor cited a rule. **Six** were the Status line every bridge shares, using MUST as a noun ("adds no MUST to `core`") for a property with no bearer; **five** spoke another standard's obligation in that standard's capitals (C2PA §9.3's soft-binding prohibition, and SWHID's four producer constraints listed under `SWH-4`); **three** were this repository's own obligations that had lost their citation (`ID-3` for a copied hard binding, `CYC-2` for an unverified edition, `CON-8` for a violated SHOULD); **one** was a permission addressed to a parser (`swhid.md`'s lenient parser MAY). `README.md` and `spec/90-extensions/README.md` carried the first defect in the same words.
+- **The repairs, each at the sentence and none by a lint exception:** the six Status lines now say "states no obligation a `core` record would have to meet (`CORE-3`)"; the C2PA digest paragraph cites `ID-3`; the CycloneDX edition paragraph cites `CYC-2`; the SemVer warning cites `CON-8`; the five foreign obligations moved to the reporting voice with their foreign sections still cited; the parser permission became prose. **No rule identifier was added or removed**, no vector, schema assertion, example or tool version moved, and coverage stays `112/156` referenced, `44` exempt, `0` uncovered.
+- **The mechanism:** `normative_units` and `normative_offenders` are module functions; a unit that begins with `>` is a quotation and is skipped before any other test; `test_the_scan_reads_a_rule_a_citation_a_quotation_and_a_bare_keyword` feeds them a synthetic document with all four shapes plus a fenced block and asserts exactly one finding, on the bare sentence. `test_every_normative_sentence_in_a_bridge_is_a_rule_or_cites_one` reads the whole directory and must see more than forty normative sentences.
+- **Proved to bite:** `MUST NOT claim what was not checked` put back into `cyclonedx.md` failed naming `cyclonedx.md:9`; the file was restored from a scratch copy and compared byte for byte.
+- **Docs:** [ADR-0030](../docs/adr/ADR-0030-a-bridge-reports-a-foreign-rule-or-cites-its-own.md) (four options; why a regex over `§` was refused; the limitation that one citation licenses every keyword in the same paragraph), ADR-0029 annotated where its present-tense consequence is now superseded, CHANGELOG (`Added` and `Fixed`), STATE, SESSION and MEMORY. Tests 306 → 308.
+
+**Verified:** 308 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv in the scratch directory) and OK without it (7 schema tests skip, 301 run); `conform --coverage --verbose` 270/270 PASS, 112/156 rules referenced, 44 exempt, 0 uncovered, profile core 202 (86 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 86 of 270 run and 184 skipped under `core`-and-no-bridge; all seven examples validate; `variorum 0.17.0 (spec 0.1)`.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **The four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6`, `SCH-3`, `ID-10` and `REC-7` should each state "string"; whether `REC-7`'s `model` should be typed in the schema; and whether a JSON number with a zero fractional part (`1.0`) should be an integer to the schema or a float to the tool.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9`/`ATT-13` remain exempt from the suite by design: a vector describes one record and carries no key or artifact. `variorum verify` is where the comparisons are performed, and the exemptions say so. `CON-5`/`CON-6` live in §7.3 and stay outside the coverage contract's 156.
+- **What the prose scan cannot judge, recorded in ADR-0030 rather than tested:** whether a cited rule says what the sentence claims; whether a blockquote is attributed to the right document; and whether a second keyword in a long paragraph is covered by a citation that appears once. Each is a reviewer's check, and the ADR says so.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-04 (second run: the prose audit documented and committed)
 
 **Did:** closed the session the previous run left green but undocumented — re-ran every check, wrote SESSION and MEMORY, and committed the normative-prose audit with its ADR.
 

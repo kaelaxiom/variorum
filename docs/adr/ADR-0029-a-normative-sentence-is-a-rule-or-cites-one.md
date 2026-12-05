@@ -22,7 +22,7 @@ The specification was scanned block by block — paragraphs and list items, fenc
 
 Three more were restatements that had lost their citation: §6.1's description of `core`; §2.2's duplicate of `SCH-10` ("Custom schemes outside this list SHOULD use the `x-` form", immediately above the rule that says it); and `P4`'s embedding prohibition, which is `CORE-15` in other words. The ninth, `P3`, carried a MUST NOT addressed to the standard itself — no implementation can violate "adopting Variorum must not require renumbering", so the keyword claimed a rule with no bearer.
 
-The bridge documents are a different case and are not in scope: they quote other standards' normative text ("soft bindings … MUST NOT be used as hard bindings", §9.3 of C2PA), and a foreign obligation is not this repository's to renumber. Their own sentences about vectors already cite `CON-9` and `CON-28`.
+The bridge documents are a different case and are not in scope: they quote other standards' normative text ("soft bindings … MUST NOT be used as hard bindings", §9.3 of C2PA), and a foreign obligation is not this repository's to renumber. Their own sentences about vectors already cite `CON-9` and `CON-28`. ([ADR-0030](ADR-0030-a-bridge-reports-a-foreign-rule-or-cites-its-own.md) later brought them into a scan that reads a blockquote as a quotation, after measuring fifteen blocks in the six documents that the exclusion had left unread.)
 
 ## Options
 
@@ -51,5 +51,5 @@ The bridge documents are a different case and are not in scope: they quote other
 - A consumer can cite `SCH-11` and `CORE-16` instead of paraphrasing §2.2 and §10. The exemptions record why no record can decide them: the first is a reading of a name, the second is a reader's decision.
 - The coverage line is honest in a way it was not before: four obligations that existed only as prose are now counted, three as exemptions with grounds and one as referenced. `0 uncovered` still holds, and now it covers the rules the spec actually states.
 - The blind spot is closed rather than documented. A future sentence that writes MUST outside a rule paragraph fails `NormativeProseTests` with the file and line, so the choice between "make it a rule" and "cite the rule it restates" is made where the sentence is added.
-- The bridge documents stay outside the scan. Their quotations of C2PA, SPDX, SWHID, PROV and CycloneDX normative text are not this repository's rules; their own bridge sentences cite `CON-9` and `CON-28` already, and a lint that flagged a foreign MUST would teach authors to mangle the quotation.
+- The bridge documents stayed outside the scan when this ADR was accepted. [ADR-0030](ADR-0030-a-bridge-reports-a-foreign-rule-or-cites-its-own.md) extended it to them with a blockquote as the mark of a quotation, after measuring fifteen blocks in the six documents that the exclusion had left unread.
 - `SCHEMA_ENFORCED` does not move. No rule added here constrains a record, so the schema asserts nothing new and ADR-0021's arithmetic is untouched.

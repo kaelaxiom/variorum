@@ -2,7 +2,7 @@
 
 How a Variorum record is read as a PROV graph — and why this bridge, unlike the four before it, fixes a projection instead of pointing at a document.
 
-**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and adds no MUST to `core` (see [ADR-0014](../../docs/adr/ADR-0014-prov-bridge-is-a-profile-not-a-pointer.md)).
+**Status:** draft, format `0.1`. Purely additive: this bridge defines no rule that a record outside it must satisfy, and states no obligation a `core` record would have to meet (`CORE-3`; see [ADR-0014](../../docs/adr/ADR-0014-prov-bridge-is-a-profile-not-a-pointer.md)).
 
 The vocabulary here follows the PROV family of documents as published on 30 April 2013. *Entity*, *activity*, *agent*, *generation*, *usage*, *derivation*, *attribution*, *association*, *specialization*, *alternate* and *bundle* are used with the meaning PROV-DM gives them and are not redefined here. Sections are cited by number: §5.1 for entities and activities, §5.2 for derivations, §5.3 for agents, §5.4 for bundles, §5.5 for alternate entities, §5.7 for identifiers and attributes, §6 for the extensibility points and §7 for validity. PROV-CONSTRAINTS is cited for what validity means, and PROV-O for the property names a projection writes in RDF.
 
