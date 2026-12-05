@@ -1060,3 +1060,40 @@ Close the exclusion ADR-0029 left: the six bridge documents were outside `Normat
 - Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+# SESSION — 2026-12-05 (the two record rules counted, and the declaration measured)
+
+## Objective
+
+Finish the piece the previous run left uncommitted and unverified — `CON-5`/`CON-6` inside the coverage contract ([ADR-0031](../docs/adr/ADR-0031-the-two-record-rules-of-the-conformance-section-are-counted.md)) — and commit only after measuring every number its ADR states.
+
+## Done
+
+- **The tree was read before anything was edited.** `git status` held the previous run's tool changes (`rule_definitions`, `RECORD_RULES_IN_CONFORMANCE`, `ANY_RULE_PATTERN`, the duplicate-definition failure under `CON-24`, tool 0.17.1), the `CON-3`/`CON-24`/§7.6 spec edits, four `RuleDefinitionTests` and ADR-0031. The suite was green at 312 tests without `jsonschema`, `conform --coverage` printed `114/158`, and the seven examples validated — the missing piece was the declaration, the documentation and the commit.
+- **`CON-5 CON-6` were added to `SCHEMA_ENFORCED`, and the declaration was measured rather than assumed.** With `jsonschema` 4.26 in the scratch venv: all 70 declared rules are cited by a reject vector and every reject vector citing one is rejected by the schema; the five rejections citing the two `CON` rules (three for `CON-5`, two for `CON-6`) are among them.
+- **ADR-0021's split was re-derived instead of extended, and the ADR was wrong in both terms.** Over today's 270-vector suite the reject-cited record rules are **91 = 71 complete + 7 halfway + 13 not at all**. ADR-0031 said "87 = 70 complete + 4 halfway + 13 not at all": the 85 was ADR-0021's measurement at 226 record vectors (the suite now holds 267), and the halfway set has seven members, not four — `REC-7`, `SEM-5` and `STA-10` joined it with ADR-0025's reject vectors for shapes JSON Schema cannot express (an untyped `model`, a tag that omits the version, an edge between two legal states). 87 added a new declaration to an old denominator, the exact defect MEMORY records from 2026-11-30 and 2026-12-04.
+- **A second hole in the declaration was found by the same measurement: `REC-9`.** The schema types `prompt` as a string and `REC-9`'s only reject vector writes a list, so the rule was decided completely and `SCHEMA_ENFORCED` had never named it; nothing failed, because the two older tests only ask whether a declared rule is cited and enforced. `REC-9` joins (68 → 71), and `test_every_rule_the_schema_decides_completely_is_declared` computes the complete set from the suite and fails when the declaration omits a member. Proved to bite: dropping `REC-9` from the declaration failed it naming `REC-9`; the file was restored from a scratch copy and `cmp` reported it byte for byte.
+- **The two rules sit in §7.2, not §7.3.** ADR-0021 and ADR-0024 said §7.3 (implementation conformance) and the most recent handoff repeated it. Both ADRs keep their measurements and gain an annotation pointing at ADR-0031; ADR-0025 was added to that list because it also states "stays at 68" in the present tense. ADR-0031's own sentence now says §7.2 throughout.
+- **Docs:** CHANGELOG (`Added`: the coverage contract and the definition scanner; `Changed`: `CON-3`/`CON-24`, `114/158`, 68 → 71, tool 0.17.1; `Fixed`: strings counted as rules), §7.6's sentence on which set is counted and why, ADR-0031's Decision/Consequences numbers, STATE, HANDOFF. No vector, schema assertion, record shape, conformance class or example changed.
+
+## Verified
+
+- 313 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (8 schema tests skip, 305 run).
+- `conform --coverage` 270/270 PASS, `114/158` rules referenced, `44` exempt, `0` uncovered (114 + 44 = 158); the profile is unchanged — core 202 (86 without a bridge claim, 116 bridge-only), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18 — and 86 of 270 run under a `core`-and-no-bridge claim, 184 skipped.
+- All seven examples under `examples/*/*.variorum.json` validate; `variorum 0.17.1 (spec 0.1)`.
+- `rule_definitions` over the real spec: 186 definitions (156 record-family + 30 `CON`), 0 duplicated; `spec_rule_ids` 158.
+- Synthetic proofs through `coverage_report`: a spec defining `CORE-1` twice → `CON-24 rule identifiers defined more than once: CORE-1`; a vector citing `CON-31` → `CON-26 vectors cite rules that the specification does not define: CON-31`.
+
+## Decisions
+
+- **A declaration is complete only when a test measures the converse.** `SCHEMA_ENFORCED` said "the rules the schema decides completely" and two tests asked whether a declared rule was cited and enforced; neither could see a complete rule that was never declared, which is how `REC-9` stayed out. The new test is the missing direction, and it is the declaration's definition rather than an extra opinion: a rule is complete when every reject vector citing it is rejected by the schema.
+- **A split inherited from an older ADR is re-measured, not extended.** "68 + the rules I am adding" produced 70 and then 87, two sums over a denominator that had moved. The correction is the same script that derives the parts; an ADR that states a split does not license the next session to do arithmetic on it.
+- **`REC-9` joins the declaration in this session rather than waiting for one about `REC-9`.** The measurement that found it is the one ADR-0031 already performs, the fix is one token, and leaving it out would have made the ADR's own consequence ("the declaration is the measured set") false at the moment it was written.
+- **Historical ADRs are annotated, not rewritten.** ADR-0021, ADR-0024 and ADR-0025 keep their measurements and gain a bullet that points at the change; the numbers in the changelog entries and old session records stay as written, because they were true when written and the history is context.
+
+## Open
+
+- Owner review of the whole draft, the transfer to `cazucito`, the site's domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions recorded in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- The limitation of `SCHEMA_ENFORCED` is now written in HANDOFF: a reject vector can be rejected by an assertion unrelated to the rule it cites, so "complete" is what the suite measures, not that a JSON Schema reader can decide the rule's meaning.

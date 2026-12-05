@@ -14,7 +14,7 @@ A record can conform to the format while the program that wrote it is wrong; a p
 
 ## 7.2 Record conformance
 
-**CON-3.** A record conforms to `core` if and only if it satisfies every MUST rule that constrains a record in [00-overview.md](00-overview.md), [01-identity.md](01-identity.md), [02-scheme.md](02-scheme.md) and — when `state` is present — [05-state.md](05-state.md).
+**CON-3.** A record conforms to `core` if and only if it satisfies every MUST rule that constrains a record in [00-overview.md](00-overview.md), [01-identity.md](01-identity.md), [02-scheme.md](02-scheme.md) and — when `state` is present — [05-state.md](05-state.md), and the two declaration rules of §7.2, `CON-5` and `CON-6`.
 
 **CON-4.** A record conforms to `lineage`, `recipe` or `attestation` if and only if it conforms to `core` and carries the corresponding member satisfying every MUST rule of its section that constrains a record ([03-lineage.md](03-lineage.md), [04-recipe.md](04-recipe.md), [06-attestation.md](06-attestation.md)).
 
@@ -105,7 +105,7 @@ python3 tools/variorum.py conform [--vectors <dir>] [--coverage] [--verbose]
 
 ## 7.6 Coverage
 
-**CON-24.** Every rule identifier defined in `spec/00-overview.md` through `spec/06-attestation.md`, and every rule identifier defined by an extension bridge under `spec/90-extensions/`, MUST be referenced by at least one vector or listed in [`spec/vectors/exemptions.json`](vectors/exemptions.json).
+**CON-24.** Every rule identifier that constrains a record — every identifier defined in `spec/00-overview.md` through `spec/06-attestation.md`, every identifier defined by an extension bridge under `spec/90-extensions/`, and `CON-5` and `CON-6` of §7.2 — MUST be referenced by at least one vector or listed in [`spec/vectors/exemptions.json`](vectors/exemptions.json).
 
 **CON-25.** An exemption MUST state a reason, and that reason MUST describe why no record can decide the rule. The reason MUST open with the ground the rule rests on, an em dash, and the explanation — `<ground> — <explanation>` — where the ground is one of:
 
@@ -124,7 +124,7 @@ python3 tools/variorum.py conform [--vectors <dir>] [--coverage] [--verbose]
 
 **CON-27.** Coverage MUST be checked on every push by CI.
 
-The exemption list is the honest accounting of what this standard cannot verify from a file. It is expected to shrink as the tooling grows; it must never grow silently. The coverage line's three counts partition the defined rules — referenced, exempt and not referenced, or neither — so they add up to the denominator, and a rule a vector cites is referenced whether that vector accepts or rejects the record: an accept pins the freedom the rule grants. Every reason names the ground it rests on, which is what makes the list auditable rather than merely readable; [ADR-0027](../docs/adr/ADR-0027-an-exemption-names-the-ground-it-rests-on.md) records the audit that widened the vocabulary from four obligations to six grounds, and retired `SWH-7`'s exemption when the reference tool began performing the comparison the rule requires.
+The exemption list is the honest accounting of what this standard cannot verify from a file. It is expected to shrink as the tooling grows; it must never grow silently. The set of rules the line counts is named rather than inferred from a section heading — most rules of this section bind an implementation, a claim or the suite, and only `CON-5` and `CON-6` constrain a record — and coverage counts rule paragraphs rather than mentions, because a citation is not a rule ([ADR-0031](../docs/adr/ADR-0031-the-two-record-rules-of-the-conformance-section-are-counted.md)). The coverage line's three counts partition the defined rules — referenced, exempt and not referenced, or neither — so they add up to the denominator, and a rule a vector cites is referenced whether that vector accepts or rejects the record: an accept pins the freedom the rule grants. Every reason names the ground it rests on, which is what makes the list auditable rather than merely readable; [ADR-0027](../docs/adr/ADR-0027-an-exemption-names-the-ground-it-rests-on.md) records the audit that widened the vocabulary from four obligations to six grounds, and retired `SWH-7`'s exemption when the reference tool began performing the comparison the rule requires.
 
 ## 7.7 What conformance does not mean
 

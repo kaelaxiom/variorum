@@ -1,6 +1,26 @@
 # HANDOFF
 
-## Last session — 2026-12-04 (fourth run: the bridges under the prose contract)
+## Last session — 2026-12-05 (the two record rules counted, and the declaration measured)
+
+**Did:** finished the piece the previous run left in the tree — `CON-5`/`CON-6` inside the coverage contract ([ADR-0031](../docs/adr/ADR-0031-the-two-record-rules-of-the-conformance-section-are-counted.md)) — after re-measuring every number its ADR stated. All three had drifted or were wrong, and the measurement found a second hole of a different kind.
+
+- **The ADR's arithmetic was wrong in both terms, and the re-measurement corrected it.** It said `SCHEMA_ENFORCED` 68 → 70 and "ADR-0021's split … becomes 87 = 70 complete + 4 halfway + 13 not at all". Measured over today's suite with `jsonschema` 4.26: the reject-cited record rules are **91**, of which the schema decides **71** completely, **7** halfway and **13** not at all. The 85 was ADR-0021's measurement at 226 record vectors, and the suite now holds 267; the halfway set grew from the four ADR-0021 named to seven (`REC-7`, `SEM-5`, `STA-10` joined with ADR-0025's reject vectors for shapes JSON Schema cannot express). 87 added a declaration to an old denominator.
+- **The declaration had a second hole, unrelated to the family filter: `REC-9`.** The schema types `prompt` as a string and `REC-9`'s only reject vector writes a list, so the rule is decided completely — and `SCHEMA_ENFORCED` had never named it. It joins, so 68 → **71**. A new test, `test_every_rule_the_schema_decides_completely_is_declared`, computes the complete set from the suite and fails when the declaration omits a member; dropping `REC-9` from the declaration failed it naming `REC-9`. The two older tests only checked the other direction (no stale declaration, every declared rule enforced).
+- **The two rules live in §7.2, not §7.3.** ADR-0021, ADR-0024 and several earlier handoff entries said §7.3, which is implementation conformance. ADR-0031's own text already said §7.2. The three ADRs keep their measurements and gain an annotation, as ADR-0031 promised; ADR-0025 was added to that list because it also states 68 in the present tense.
+- **What shipped, none of it a new rule:** the tool's `rule_definitions()` / `RECORD_RULES_IN_CONFORMANCE` / `ANY_RULE_PATTERN`, and `coverage_report` failing a duplicate definition under `CON-24` (tool 0.17.1); `CON-3` and `CON-24` naming the two declaration rules; §7.6's sentence on which set is counted and why; `RuleDefinitionTests` (four tests) and the declaration test; CHANGELOG (`Added`, `Changed`, `Fixed`); ADR-0031's numbers corrected; no vector, schema assertion, record shape, conformance class or example changed.
+
+**Verified:** 313 unit tests OK with `jsonschema` 4.26 (no skips) and OK without it (8 schema tests skip, 305 run); `conform --coverage` 270/270 PASS, `114/158` rules referenced, `44` exempt, `0` uncovered (114 + 44 = 158), profile unchanged (core 202 = 86 + 116, lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 run and 184 skipped under `core`-and-no-bridge); all seven examples validate; `variorum 0.17.1 (spec 0.1)`; 186 rule definitions, 0 duplicated. Proved to bite: dropping `REC-9` failed the new test naming it; a synthetic spec defining `CORE-1` twice drew `CON-24 rule identifiers defined more than once: CORE-1`; a synthetic vector citing `CON-31` drew `CON-26 vectors cite rules that the specification does not define: CON-31`. The test file was restored from a scratch copy and `cmp` reported it byte for byte.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **The four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string"; whether `REC-7`'s `model` should be typed in the schema; and whether a JSON number with a zero fractional part (`1.0`) should be an integer to the schema or a float to the tool.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9`/`ATT-13` remain exempt from the suite by design: a vector describes one record and carries no key or artifact. `variorum verify` is where the comparisons are performed, and the exemptions say so.
+- **The limitation of `SCHEMA_ENFORCED`, stated rather than fixed.** A rule counts as completely decided when every reject vector citing it is rejected by the schema, and a vector can be rejected by an assertion unrelated to the rule it cites. The declaration says what the suite measures, not that a JSON Schema reader can decide the rule's meaning; narrowing it would need a per-vector reason, which is a different change.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-04 (fourth run: the bridges under the prose contract)
 
 **Did:** closed the exclusion [ADR-0029](../docs/adr/ADR-0029-a-normative-sentence-is-a-rule-or-cites-one.md) left in place — the six bridge documents are now scanned by `NormativeProseTests` — after measuring fifteen blocks in them and repairing each at the sentence.
 
@@ -17,7 +37,7 @@
 - **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
 - **The four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6`, `SCH-3`, `ID-10` and `REC-7` should each state "string"; whether `REC-7`'s `model` should be typed in the schema; and whether a JSON number with a zero fractional part (`1.0`) should be an integer to the schema or a float to the tool.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
-- `ATT-8`/`ATT-9`/`ATT-13` remain exempt from the suite by design: a vector describes one record and carries no key or artifact. `variorum verify` is where the comparisons are performed, and the exemptions say so. `CON-5`/`CON-6` live in §7.3 and stay outside the coverage contract's 156.
+- `ATT-8`/`ATT-9`/`ATT-13` remain exempt from the suite by design: a vector describes one record and carries no key or artifact. `variorum verify` is where the comparisons are performed, and the exemptions say so. `CON-5`/`CON-6` live in §7.2 — not §7.3, as this entry first said — and were outside the coverage contract's 156; [ADR-0031](../docs/adr/ADR-0031-the-two-record-rules-of-the-conformance-section-are-counted.md) counts them, so the denominator is 158.
 - **What the prose scan cannot judge, recorded in ADR-0030 rather than tested:** whether a cited rule says what the sentence claims; whether a blockquote is attributed to the right document; and whether a second keyword in a long paragraph is covered by a citation that appears once. Each is a reviewer's check, and the ADR says so.
 - Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
 

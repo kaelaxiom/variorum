@@ -75,7 +75,7 @@ SCHEMA_ENFORCED = frozenset(
     ID-1 ID-2 ID-5 ID-7 ID-10 ID-11
     SCH-1 SCH-2 SCH-3 SCH-4 SCH-8
     LIN-1 LIN-2 LIN-3 LIN-4
-    REC-1 REC-2 REC-3 REC-4 REC-14 REC-15 REC-24
+    REC-1 REC-2 REC-3 REC-4 REC-9 REC-14 REC-15 REC-24
     STA-1 STA-2 STA-3 STA-4 STA-5 STA-6 STA-12
     ATT-1 ATT-2 ATT-3 ATT-4 ATT-5
     SEM-1 SEM-2 SEM-4
@@ -84,6 +84,7 @@ SCHEMA_ENFORCED = frozenset(
     SPDX-1 SPDX-2 SPDX-3 SPDX-4 SPDX-5 SPDX-6
     PROV-1 PROV-2 PROV-3
     CYC-1 CYC-2 CYC-3 CYC-4 CYC-5 CYC-6 CYC-7
+    CON-5 CON-6
     """.split()
 )
 
@@ -153,6 +154,32 @@ class SchemaAgreementTests(unittest.TestCase):
         """A typo in the declaration would silently weaken the two tests above."""
         defined = variorum.spec_rule_ids(ROOT / "spec")
         self.assertEqual(set(), SCHEMA_ENFORCED - defined, "declared rules the specification does not define")
+
+    def test_every_rule_the_schema_decides_completely_is_declared(self) -> None:
+        """The declaration is the measured set, not the set someone remembered.
+
+        A rule is decided completely when every reject vector citing it is
+        rejected by the schema. The two tests above hold that claim to what is
+        declared; this one holds the declaration to what is true, because the
+        missing direction is silent: `REC-9` was decided by the `prompt` string
+        the schema has always typed and was never declared, so the declaration
+        understated the schema by one and nothing failed (ADR-0031).
+        """
+        defined = variorum.spec_rule_ids(ROOT / "spec")
+        outcomes: dict[str, list[bool]] = {}
+        for vector in self.vectors:
+            if vector.expect.get("valid"):
+                continue
+            rejected = bool(self.errors_for(vector.record))
+            for rule in vector.rules:
+                if rule in defined:
+                    outcomes.setdefault(rule, []).append(rejected)
+        complete = {rule for rule, flags in outcomes.items() if all(flags)}
+        self.assertEqual(
+            sorted(complete - set(SCHEMA_ENFORCED)),
+            [],
+            "rules the schema decides completely but the declaration omits",
+        )
 
 
 def member_paths(value: Any, prefix: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:

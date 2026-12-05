@@ -213,11 +213,74 @@ class CoverageTests(unittest.TestCase):
 
     def test_referenced_rules_exist_in_the_specification(self) -> None:
         vectors, _errors = variorum.load_vectors(VECTORS)
-        defined = variorum.spec_rule_ids(ROOT / "spec")
-        referenced = {
-            rule for vector in vectors for rule in vector.rules if variorum.RULE_PATTERN.fullmatch(rule)
-        }
+        defined = defined_rule_ids()
+        referenced = {rule for vector in vectors for rule in vector.rules}
         self.assertEqual(sorted(referenced - defined), [], "a vector cites a rule the spec does not define")
+
+
+class RuleDefinitionTests(unittest.TestCase):
+    """CON-24 counts rule paragraphs, and one identifier names one rule (ADR-0031).
+
+    Until ADR-0031 the coverage scanner matched every mention of a rule-shaped
+    token in `spec/`, so a citation typo would have entered the denominator and
+    two paragraphs defining one identifier would have collapsed into a single
+    element of a set. Nothing was wrong at `HEAD` — 186 mentions, 186
+    definitions — which is exactly why the difference could not be seen.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.definitions = variorum.rule_definitions(ROOT / "spec")
+
+    def test_every_rule_identifier_is_defined_once(self) -> None:
+        duplicates = {rule: places for rule, places in self.definitions.items() if len(places) > 1}
+        self.assertEqual({}, duplicates, "a rule identifier is defined more than once")
+        self.assertGreaterEqual(len(self.definitions), 180, "the definition scanner stopped finding rule paragraphs")
+
+    def test_every_rule_mention_in_the_specification_resolves(self) -> None:
+        """A rule-shaped citation with no rule paragraph behind it is a typo, not a rule."""
+        documents = sorted((ROOT / "spec").glob("*.md")) + sorted((ROOT / "spec" / "90-extensions").glob("*.md"))
+        undefined = []
+        for path in documents:
+            for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                for match in variorum.ANY_RULE_PATTERN.finditer(line):
+                    if match.group(0) not in self.definitions:
+                        undefined.append(f"{path.name}:{line_number} {match.group(0)}")
+        self.assertEqual([], undefined, "the specification cites a rule it does not define")
+
+    def test_the_two_declaration_rules_are_defined_and_counted(self) -> None:
+        counted = variorum.spec_rule_ids(ROOT / "spec")
+        self.assertEqual(
+            set(variorum.RECORD_RULES_IN_CONFORMANCE) - counted,
+            set(),
+            "a rule of §7.2 that constrains a record is missing from the coverage set",
+        )
+        for rule in variorum.RECORD_RULES_IN_CONFORMANCE:
+            self.assertIn(
+                "07-conformance.md",
+                self.definitions.get(rule, []),
+                f"{rule} is not a rule paragraph of the conformance section",
+            )
+        self.assertEqual(
+            sorted(rule for rule in counted if rule.startswith("CON-")),
+            sorted(variorum.RECORD_RULES_IN_CONFORMANCE),
+            "the coverage set counts a CON rule the constant does not name, or misses one it names",
+        )
+
+    def test_a_duplicate_definition_fails_under_con_24(self) -> None:
+        """The tool, not only this test, notices an identifier defined twice."""
+        with tempfile.TemporaryDirectory() as directory:
+            spec = Path(directory)
+            (spec / "00-overview.md").write_text(
+                "**CORE-1.** The record MUST be an object.\n\n**CORE-1.** The same rule again.\n",
+                encoding="utf-8",
+            )
+            _summary, issues = variorum.coverage_report([], spec, {})
+        messages = [issue.message for issue in issues if issue.rule == "CON-24"]
+        self.assertTrue(
+            any("defined more than once" in message and "CORE-1" in message for message in messages),
+            f"a duplicate definition was not reported: {messages}",
+        )
 
 
 class ReferenceImplementationTests(unittest.TestCase):

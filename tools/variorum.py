@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.17.0"
+TOOL_VERSION = "0.17.1"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -2089,6 +2089,17 @@ def build_graph(records: Iterable[dict[str, Any]]) -> tuple[list[tuple[str, str,
 RULE_FAMILIES = ("CORE", "ID", "SCH", "LIN", "REC", "STA", "ATT", "SEM", "C2P", "SWH", "SPDX", "PROV", "CYC")
 RULE_PATTERN = re.compile(r"\b(" + "|".join(RULE_FAMILIES) + r")-[0-9]+\b")
 
+#: A rule paragraph opens with its identifier: `**ID-7.** …` (CON-24).
+RULE_DEFINITION_PATTERN = re.compile(
+    r"\*\*((?:" + "|".join(RULE_FAMILIES + ("CON",)) + r")-[0-9]+)\.\*\*"
+)
+#: The two rules of §7.2 that constrain a record rather than an implementation
+#: or a claim; every other CON rule is outside the coverage contract (ADR-0031).
+RECORD_RULES_IN_CONFORMANCE = ("CON-5", "CON-6")
+#: Rule-shaped text, including the CON family, used to tell a citation from a
+#: typo when a vector names a rule the specification does not define (CON-26).
+ANY_RULE_PATTERN = re.compile(r"\b(" + "|".join(RULE_FAMILIES + ("CON",)) + r")-[0-9]+\b")
+
 
 @dataclass
 class Vector:
@@ -2316,21 +2327,45 @@ def load_exemptions(path: Path) -> tuple[dict[str, str], list[Issue]]:
     return exemptions, issues
 
 
+def rule_definitions(spec_dir: Path) -> dict[str, list[str]]:
+    """Every rule paragraph under `spec/`, mapped to the files that state it.
+
+    A definition is a paragraph that opens with its identifier (`**CORE-1.**`);
+    a citation elsewhere is not a rule. The value is a list because a duplicate
+    identifier would make every citation ambiguous while collapsing to one
+    element of a set — `coverage_report` fails it rather than counting it once.
+    """
+    documents = sorted(spec_dir.glob("*.md")) + sorted((spec_dir / "90-extensions").glob("*.md"))
+    definitions: dict[str, list[str]] = {}
+    for path in documents:
+        for match in RULE_DEFINITION_PATTERN.finditer(path.read_text(encoding="utf-8")):
+            definitions.setdefault(match.group(1), []).append(path.name)
+    return definitions
+
+
 def spec_rule_ids(spec_dir: Path) -> set[str]:
-    """Every record rule identifier defined in spec/00..06 and its extension bridges (CON rules excluded)."""
-    paths = sorted(spec_dir.glob("*.md")) + sorted((spec_dir / "90-extensions").glob("*.md"))
-    identifiers: set[str] = set()
-    for path in paths:
-        identifiers.update(match.group(0) for match in RULE_PATTERN.finditer(path.read_text(encoding="utf-8")))
-    return identifiers
+    """Every rule identifier that constrains a record (CON-24).
+
+    Definitions, not mentions: a rule is the paragraph that opens with its
+    identifier, and a citation elsewhere does not create one. The set is the
+    record families of `spec/00`–`06` and the bridge documents, plus the two
+    declaration rules of §7.2 (`CON-5`, `CON-6`); the rest of the conformance
+    section binds an implementation, a claim or the suite (ADR-0031).
+    """
+    definitions = rule_definitions(spec_dir)
+    record_rules = {rule for rule in definitions if RULE_PATTERN.fullmatch(rule)}
+    declaration_rules = {rule for rule in RECORD_RULES_IN_CONFORMANCE if rule in definitions}
+    return record_rules | declaration_rules
 
 
 def coverage_report(vectors: list[Vector], spec_dir: Path, exemptions: dict[str, str]) -> tuple[list[str], list[Issue]]:
     """Return (summary lines, failures) for CON-24..CON-26.
 
-    Only the record rule families count: CON rules describe the suite and the
-    act of conformance, so they are verified by this command rather than by a
-    vector that could never decide them.
+    Only the rules that constrain a record count — the definitions in
+    `spec/00`–`06` and the bridge documents, plus `CON-5` and `CON-6` of §7.2.
+    The rest of the conformance section binds an implementation, a claim or the
+    suite, so `conform` verifies those directly rather than through a vector
+    (ADR-0031).
 
     The three counts are a partition of the defined rules — each one is
     referenced, exempt and not referenced, or neither — so they always add up
@@ -2338,16 +2373,23 @@ def coverage_report(vectors: list[Vector], spec_dir: Path, exemptions: dict[str,
     the three: its reason says no record can decide the rule while a record
     does, which is what CON-25 forbids (ADR-0026).
     """
+    definitions = rule_definitions(spec_dir)
     defined = spec_rule_ids(spec_dir)
-    referenced = {rule for vector in vectors for rule in vector.rules if RULE_PATTERN.fullmatch(rule)}
+    cited = {rule for vector in vectors for rule in vector.rules}
+    referenced = cited & defined
     listed = set(exemptions) & defined
     exempted = listed - referenced
     contradicted = sorted(listed & referenced)
     uncovered = sorted(defined - referenced - listed)
-    stale_exemptions = sorted(set(exemptions) - defined)
-    undefined_references = sorted(referenced - defined)
+    duplicates = sorted(rule for rule, places in definitions.items() if len(places) > 1)
+    stale_exemptions = sorted(set(exemptions) - set(definitions))
+    undefined_references = sorted(
+        rule for rule in cited if ANY_RULE_PATTERN.fullmatch(rule) and rule not in definitions
+    )
 
     issues: list[Issue] = []
+    if duplicates:
+        issues.append(Issue("CON-24", f"rule identifiers defined more than once: {', '.join(duplicates)}"))
     if uncovered:
         issues.append(Issue("CON-24", f"rules with no vector and no exemption: {', '.join(uncovered)}"))
     if contradicted:

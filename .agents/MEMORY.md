@@ -320,3 +320,21 @@ ADR-0029 left the six bridge documents out of the prose scan with a correct reas
 `spec/90-extensions/README.md` read "it may not redefine a core member (`CORE-11`) and may not add a MUST to a core section": the first clause cites a rule, and that citation let the second pass the scan although no rule states it and the MUST there is a noun. The same weakness applies to the new bridge scan and to the one ADR-0029 shipped for `spec/00`–`06`.
 
 **Lesson:** when the unit of a prose check is the paragraph, one citation anywhere in it covers every keyword in it. Keep such paragraphs short enough to review sentence by sentence, and read "it passes the scan" as saying nothing about the sentence in front of you — the scan finds a keyword with no rule in the paragraph, not a claim with no rule behind it.
+
+## 2026-12-05 — A declaration that says "the rules X decides" needs a test for the converse
+
+`SCHEMA_ENFORCED` declares the rules the schema decides completely, and two tests guarded it: every declared rule is cited by a reject vector, and every reject vector citing a declared rule is rejected. Both ask whether the declaration is *sound*; neither asks whether it is *complete*, so `REC-9` — decided by the `prompt` string the schema types, its only reject vector writing a list — was decided completely and absent from the declaration for as long as the declaration existed. Nothing failed, and the omission made every document that cites the count understate the schema by one. The converse test is a loop and a set difference: compute the complete set from the suite, and fail on what the declaration omits.
+
+**Lesson:** a hand-maintained list that claims to be "the set of X" needs a test that recomputes the set, not only tests that each member is valid. Soundness tests pass forever while a list under-claims, and the missing direction is exactly the one nobody notices, because the result is a smaller number that reads as caution.
+
+## 2026-12-05 — A split carried forward from an ADR is a measurement with a date
+
+ADR-0021 measured "85 reject-cited record rules = 68 complete + 4 halfway + 13 not at all" at 226 record vectors. ADR-0031, written later over 267, said the correction "becomes 87 = 70 complete + 4 halfway + 13 not at all" — the old denominator plus the two rules the new work declared, and the old halfway set carried along. Measured, the reject-cited set was 91, the complete 71 and the halfway 7: the suite had grown, three rules had moved into halfway with ADR-0025's vectors, and the declaration had a hole (`REC-9`). Every individual edit was defensible; the sum described no version of the suite.
+
+**Lesson:** when an ADR states a split over a population that grows, the next session re-derives the split from the artifacts before extending it. "Old total + what I added" is arithmetic over two different suites, and the parts can each be right while the whole is a claim about a repository that never existed. Derive the denominator in the same script that computes the parts, and name the date of every count that is inherited.
+
+## 2026-12-05 — A rule's family is not its subject, and a prefix is not a definition
+
+`spec_rule_ids` excluded the `CON` family by prefix, with a reason that was true of most of the section: implementation and suite rules, verified by the runner rather than by a vector. But `CON-5` and `CON-6` sit in §7.2 under "Record conformance", shape the declaration a record makes about itself, and were already decided by nine vectors and the published schema. The exclusion had made them invisible to the coverage contract for as long as it existed, and the same prefix filter made the scanner count *mentions* of record families rather than *definitions*, because a pattern cannot tell a rule from a citation.
+
+**Lesson:** a filter by name is a guess about a document's structure, and a document can put a member of the excluded class in the included section. When a scanner excludes a whole family, enumerate what the family actually contains against the section that governs it — and count the unit the contract names (a rule paragraph), never a token that appears both as a definition and as a citation.
