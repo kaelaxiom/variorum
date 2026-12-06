@@ -1636,6 +1636,166 @@ class ShowTests(unittest.TestCase):
         self.assertIn("via openscad 2021.01", output.getvalue())
 
 
+def reader_member_paths(value: object, prefix: tuple[object, ...] = ()) -> list[tuple[object, ...]]:
+    """Every path inside a record: members of objects and items of arrays."""
+    paths: list[tuple[object, ...]] = []
+    if isinstance(value, dict):
+        for key, child in value.items():
+            path = prefix + (key,)
+            paths.append(path)
+            paths.extend(reader_member_paths(child, path))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            path = prefix + (index,)
+            paths.append(path)
+            paths.extend(reader_member_paths(child, path))
+    return paths
+
+
+def set_reader_member(record: object, path: tuple[object, ...], value: object) -> None:
+    node = record
+    for part in path[:-1]:
+        node = node[part]  # type: ignore[index]
+    node[path[-1]] = value  # type: ignore[index]
+
+
+#: One value of each JSON type, plus the empty forms a producer writes by
+#: mistake — the same sweep `SchemaMutationTests` uses, applied to the readers.
+READER_MUTATION_VALUES = {
+    "null": None,
+    "true": True,
+    "false": False,
+    "int": 7,
+    "zero": 0,
+    "neg": -1,
+    "float": 1.5,
+    "str": "zz",
+    "empty": "",
+    "space": " ",
+    "arr": [],
+    "obj": {},
+    "nested": {"k": "v"},
+}
+
+
+class ReaderRobustnessTests(unittest.TestCase):
+    """A reader that cannot read a member names it instead of tracebacking (ADR-0032).
+
+    `show` and `graph` read members the validator would have rejected a record
+    for — `artifact` as a string, `lineage.parents` as an object — and the
+    fifth such shape ended the command in an `AttributeError`. Measured before
+    the repair: 7,179 crashes over 104,728 calls (every member of every
+    vector record overwritten with one value of each JSON type, both commands),
+    at ten distinct sites; none on the 6,736 calls whose record the tool
+    accepts. `show` is a reader and not a validator — a record with a wrong
+    digest is still worth a summary — so the repair names the member rather
+    than refusing the record.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.vectors, cls.suite_errors = variorum.load_vectors(ROOT / "spec" / "vectors")
+        assert cls.suite_errors == [], cls.suite_errors
+
+    def read(self, command, record: object) -> tuple[str, str]:
+        """Run `command` over a record in memory, returning (stdout, stderr)."""
+        original = variorum.load_record
+        variorum.load_record = lambda path: record
+        try:
+            arguments = argparse.Namespace(record="record.json", records=["record.json"], mermaid=False)
+            output, error = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(error):
+                command(arguments)
+            return output.getvalue(), error.getvalue()
+        finally:
+            variorum.load_record = original
+
+    def test_no_mutation_of_a_vector_record_ends_in_a_traceback(self) -> None:
+        failures: list[str] = []
+        calls = 0
+        for vector in self.vectors:
+            if not isinstance(vector.record, dict):
+                continue
+            for path in reader_member_paths(vector.record):
+                for label, value in READER_MUTATION_VALUES.items():
+                    record = copy.deepcopy(vector.record)
+                    try:
+                        set_reader_member(record, path, value)
+                    except (KeyError, IndexError, TypeError):
+                        continue
+                    for command, name in ((variorum.command_show, "show"), (variorum.command_graph, "graph")):
+                        calls += 1
+                        try:
+                            self.read(command, record)
+                        except SystemExit:
+                            pass
+                        except Exception as error:  # noqa: BLE001 - the finding is the point
+                            where = ".".join(str(part) for part in path)
+                            failures.append(f"{vector.name}: {where} = {label} ({name}): {error!r}")
+        self.assertGreaterEqual(calls, 100000, "the sweep stopped visiting the suite")
+        self.assertEqual([], failures, "readers ended in a traceback:\n" + "\n".join(failures[:20]))
+
+    def test_a_member_that_is_not_an_object_is_named(self) -> None:
+        record = record_with(artifact="x", scheme="y", state="z", lineage="w", recipe=7)
+        output, _error = self.read(variorum.command_show, record)
+        for marker in (
+            "artifact  (not an object)",
+            "scheme    (not an object)",
+            "state     (not an object)",
+            "from      (not an object)",
+            "recipe    (not an object)",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, output)
+
+    def test_a_state_with_unreadable_transitions_is_named(self) -> None:
+        for value in (None, "zz", {"k": "v"}, 7):
+            with self.subTest(value=value):
+                output, _error = self.read(
+                    variorum.command_show,
+                    record_with(state={"current": "draft", "transitions": value}),
+                )
+                self.assertIn("state     draft (transitions unreadable)", output)
+
+    def test_a_state_without_transitions_still_counts_zero(self) -> None:
+        output, _error = self.read(variorum.command_show, record_with(state={"current": "draft"}))
+        self.assertIn("state     draft (0 transitions)", output)
+
+    def test_lineage_parents_that_are_not_an_array_are_named(self) -> None:
+        output, _error = self.read(
+            variorum.command_show, record_with(lineage={"parents": {"k": "v"}})
+        )
+        self.assertIn("from      (parents unreadable)", output)
+        output, _error = self.read(variorum.command_show, record_with(lineage={"parents": ["zz"]}))
+        self.assertIn("from      (not an object)", output)
+
+    def test_graph_names_the_records_it_cannot_read(self) -> None:
+        record = copy.deepcopy(BASE_RECORD)
+        record["lineage"] = "zz"
+        _output, error = self.read(variorum.command_graph, record)
+        self.assertIn("lineage is not an object", error)
+        record = copy.deepcopy(BASE_RECORD)
+        record["lineage"] = {"parents": None}
+        _output, error = self.read(variorum.command_graph, record)
+        self.assertIn("lineage.parents is not an array", error)
+
+    def test_a_record_that_is_not_an_object_gets_a_sentence(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "variorum.json"
+            path.write_text("[]", encoding="utf-8")
+            for command in (variorum.command_show, variorum.command_graph):
+                with self.subTest(command=command.__name__):
+                    with self.assertRaises(SystemExit) as raised:
+                        command(argparse.Namespace(record=str(path), records=[str(path)], mermaid=False))
+                    self.assertIn("the record is not a JSON object", str(raised.exception))
+
+    def test_a_valid_record_still_prints_its_summary(self) -> None:
+        output, _error = self.read(variorum.command_show, record_with())
+        self.assertIn("artifact  (unnamed)  10 bytes  video/mp4", output)
+        self.assertNotIn("(not an object)", output)
+        self.assertNotIn("unreadable", output)
+
+
 class ExamplesTests(unittest.TestCase):
     def test_every_shipped_example_conforms(self) -> None:
         examples = sorted((ROOT / "examples").glob("*/*.variorum.json"))

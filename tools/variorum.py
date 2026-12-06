@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.17.1"
+TOOL_VERSION = "0.17.2"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -2048,16 +2048,46 @@ def verify_attestation(record: dict[str, Any], keys: Iterable[VerificationKey]) 
 # --------------------------------------------------------------------------- #
 
 
+def object_member(container: dict[str, Any], key: str) -> dict[str, Any] | None:
+    """The object at `key`, or None when the member is absent or is not one.
+
+    A reader that cannot read a member names it instead of ending in a
+    traceback (ADR-0032). None covers both "absent" and "present but not an
+    object"; a caller that must tell them apart tests key membership, because
+    presence is the key (§4).
+    """
+    value = container.get(key)
+    return value if isinstance(value, dict) else None
+
+
+def array_member(container: dict[str, Any], key: str) -> list[Any] | None:
+    """The array at `key`, or None when the member is absent or is not one."""
+    value = container.get(key)
+    return value if isinstance(value, list) else None
+
+
 def build_graph(records: Iterable[dict[str, Any]]) -> tuple[list[tuple[str, str, str]], list[str]]:
-    """Return edges (parent, child, relation) and any cycle detected."""
+    """Return edges (parent, child, relation) and any cycle detected.
+
+    A record that is not an object, a lineage that is not an object and a
+    parents list that is not an array contribute no edges instead of ending the
+    command in a traceback (ADR-0032). `command_graph` names each such record
+    on stderr, so the graph is never silently incomplete.
+    """
     edges: list[tuple[str, str, str]] = []
-    known = {record.get("id"): record for record in records if isinstance(record.get("id"), str)}
     for record in records:
+        if not isinstance(record, dict):
+            continue
         child = record.get("id")
         if not isinstance(child, str):
             continue
-        lineage = record.get("lineage") or {}
-        for parent in lineage.get("parents", []) or []:
+        lineage = object_member(record, "lineage")
+        if not lineage:
+            continue
+        parents = array_member(lineage, "parents")
+        if parents is None:
+            continue
+        for parent in parents:
             if isinstance(parent, dict) and isinstance(parent.get("id"), str):
                 relation = str(parent.get("relation") or "derivation")
                 edges.append((parent["id"], child, relation))
@@ -2695,29 +2725,80 @@ def render_tool_chain(tool: object) -> str:
 
 
 def command_show(arguments: argparse.Namespace) -> int:
-    record = load_record(Path(arguments.record))
-    artifact = record.get("artifact", {})
-    scheme = record.get("scheme", {})
-    state = record.get("state", {})
-    lineage = record.get("lineage", {})
+    """Print what this reader can read of a record, and name what it cannot.
+
+    `show` is a reader, not a validator: a record with a wrong digest or a bad
+    timestamp is still worth a summary, so the command does not refuse a record
+    it disagrees with. A member of the wrong shape, though, is reported as
+    `(not an object)` rather than read through and crashing with an
+    `AttributeError` (ADR-0032).
+    """
+    path = Path(arguments.record)
+    record = load_record(path)
+    if not isinstance(record, dict):
+        raise SystemExit(f"{path}: the record is not a JSON object")
+    artifact = object_member(record, "artifact")
+    scheme = object_member(record, "scheme")
+    state = object_member(record, "state")
+    lineage = object_member(record, "lineage")
 
     print(f"id        {record.get('id')}")
-    print(f"artifact  {artifact.get('name', '(unnamed)')}  {artifact.get('size', '?')} bytes  {artifact.get('mediaType', '?')}")
-    print(f"scheme    {scheme.get('name')} {scheme.get('version', '')}".rstrip())
+    if artifact is None:
+        if "artifact" in record:
+            print("artifact  (not an object)")
+        else:
+            print("artifact  (unnamed)  ? bytes  ?")
+    else:
+        print(f"artifact  {artifact.get('name', '(unnamed)')}  {artifact.get('size', '?')} bytes  {artifact.get('mediaType', '?')}")
+    if scheme is None:
+        print("scheme    (not an object)")
+    else:
+        print(f"scheme    {scheme.get('name')} {scheme.get('version', '')}".rstrip())
     print(f"created   {record.get('created')}")
     if state:
-        print(f"state     {state.get('current')} ({len(state.get('transitions', []))} transitions)")
+        transitions = array_member(state, "transitions")
+        if transitions is None:
+            counted = "transitions unreadable" if "transitions" in state else "0 transitions"
+        else:
+            counted = f"{len(transitions)} transitions"
+        print(f"state     {state.get('current')} ({counted})")
+    elif "state" in record and not isinstance(record["state"], dict):
+        print("state     (not an object)")
     if lineage:
-        for parent in lineage.get("parents", []):
-            print(f"from      {parent.get('relation')} of {parent.get('id')}")
-    recipe = record.get("recipe")
+        parents = array_member(lineage, "parents")
+        if parents is None:
+            if "parents" in lineage:
+                print("from      (parents unreadable)")
+        else:
+            for parent in parents:
+                if not isinstance(parent, dict):
+                    print("from      (not an object)")
+                    continue
+                print(f"from      {parent.get('relation')} of {parent.get('id')}")
+    elif "lineage" in record and not isinstance(record["lineage"], dict):
+        print("from      (not an object)")
+    recipe = object_member(record, "recipe")
     if recipe:
         print(f"recipe    {recipe.get('kind')} via {render_tool_chain(recipe.get('tool'))}")
+    elif "recipe" in record and not isinstance(record["recipe"], dict):
+        print("recipe    (not an object)")
     return 0
 
 
 def command_graph(arguments: argparse.Namespace) -> int:
-    records = [load_record(Path(path)) for path in arguments.records]
+    paths = [Path(path) for path in arguments.records]
+    records = []
+    for path in paths:
+        record = load_record(path)
+        if not isinstance(record, dict):
+            raise SystemExit(f"{path}: the record is not a JSON object")
+        records.append(record)
+    for path, record in zip(paths, records):
+        lineage = record.get("lineage")
+        if "lineage" in record and not isinstance(lineage, dict):
+            print(f"warning: {path}: lineage is not an object", file=sys.stderr)
+        elif isinstance(lineage, dict) and "parents" in lineage and not isinstance(lineage["parents"], list):
+            print(f"warning: {path}: lineage.parents is not an array", file=sys.stderr)
     edges, cycles = build_graph(records)
     if arguments.mermaid:
         print("graph LR")

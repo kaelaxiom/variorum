@@ -1097,3 +1097,37 @@ Finish the piece the previous run left uncommitted and unverified — `CON-5`/`C
 - The four 0.2 questions recorded in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - The limitation of `SCHEMA_ENFORCED` is now written in HANDOFF: a reject vector can be rejected by an assertion unrelated to the rule it cites, so "complete" is what the suite measures, not that a JSON Schema reader can decide the rule's meaning.
+
+---
+
+# SESSION — 2026-12-05 (the readers name what they cannot read)
+
+## Objective
+
+Close the work the previous run left green but undocumented and uncommitted — `show` and `graph` naming the member they cannot read instead of ending in a traceback ([ADR-0032](../docs/adr/ADR-0032-a-reader-names-the-member-it-cannot-read.md)) — after re-measuring every number the ADR and the changelog state.
+
+## Done
+
+- **The tree was read before anything was edited.** `git status` held the previous run's tool changes (`object_member`/`array_member`, the guarded `show`, the warning `graph`, `build_graph` skipping a record it cannot read, `TOOL_VERSION` 0.17.2), `ReaderRobustnessTests` (eight methods), the `Fixed` changelog entry and ADR-0032. `python3 -m unittest discover -s tests` was already green at 321 (8 schema tests skipped without `jsonschema`). The missing pieces were STATE, HANDOFF, SESSION, MEMORY and the commit.
+- **The measurement was re-derived from both trees, not inherited.** `git show HEAD:tools/variorum.py` was imported beside the working tree's and the same sweep ran over both: every member of every vector record overwritten with thirteen JSON values, both readers called per result. **`HEAD`: 104,728 calls, 7,179 crashes** (6,894 `AttributeError`, 285 `TypeError`); **working tree: 104,728 calls, 0 crashes**. A second pass validated each mutated record: 3,368 mutated records (6,736 calls) are accepted by `validate_record`, and none of those crashed at `HEAD` — the defect was confined to rejected records, which is exactly where `show` is used. The changelog's ten-site decomposition (2,926 + 2,926 + 391 + 289 + 175 + 206 + 78 + 70 + 78 + 40) sums to 7,179.
+- **The bite proof was re-run and the file restored byte for byte.** `artifact = object_member(record, "artifact")` was replaced by `record.get("artifact", {})`; `test_no_mutation_of_a_vector_record_ends_in_a_traceback` failed with `attestation/empty-array: artifact = empty (show)` among the named findings (the exact string ADR-0032 cites), and the suite went green again after `cmp` confirmed the restore.
+- **The CLI was exercised by hand in five shapes.** A record whose `artifact` is a string and `scheme` an array prints `artifact  (not an object)` and `scheme    (not an object)`; `state.transitions: null` prints `(transitions unreadable)`; `lineage.parents: null` prints `from      (parents unreadable)`; a file holding `[]` gets `<path>: the record is not a JSON object` and exit `1`; `graph` draws `warning: <path>: lineage is not an object` and `lineage.parents is not an array` on stderr and exits `0` with no edges — the graph is not silently incomplete.
+- **Docs:** STATE's `Verified on the last session` bullet and ADR range (0001–0032), a new HANDOFF section, this SESSION entry and a MEMORY lesson. No rule, vector, schema assertion, example or coverage number changed; the reader-sweep scripts stayed in the scratch directory.
+
+## Verified
+
+- 321 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv in the scratch directory) and OK without it (8 schema tests skip, 313 run).
+- `conform --coverage --verbose` 270/270 PASS, `114/158` rules referenced, `44` exempt, `0` uncovered; the profile is unchanged — core 202 (86 without a bridge claim, 116 bridge-only), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18 — and 86 of 270 run under a `core`-and-no-bridge claim, 184 skipped.
+- All seven examples under `examples/*/*.variorum.json` validate; `variorum 0.17.2 (spec 0.1)`.
+
+## Decisions
+
+- **A reader of a possibly-broken record cannot share the validator's assumption.** `show` and `graph` are used on records a person is repairing, so the members they read are the ones the rules reject; the guard belongs in `object_member`/`array_member`, and the marker for "present but unreadable" must differ from the one for "absent" because presence is the key (§4, ADR-0024).
+- **The measurement is the test, not a note.** The sweep that found the defect runs as `ReaderRobustnessTests` over the whole suite, with a floor of 100,000 calls so an empty suite cannot pass — the same shape as `SchemaMutationTests` and for the same reason: a crafted fixture proves only the crafted path.
+- **The limitation is stated.** A member no vector record carries cannot be covered by the sweep; the ADR says so, as `SchemaMutationTests` does for its bases.
+
+## Open
+
+- Owner review of the whole draft, the transfer to `cazucito`, the site's domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions recorded in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.

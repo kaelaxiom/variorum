@@ -1,6 +1,28 @@
 # HANDOFF
 
-## Last session — 2026-12-05 (the two record rules counted, and the declaration measured)
+## Last session — 2026-12-05 (the readers name the member they cannot read)
+
+**Did:** closed the work the previous run left green but undocumented and uncommitted — `show` and `graph` no longer end in a traceback over a record they cannot read ([ADR-0032](../docs/adr/ADR-0032-a-reader-names-the-member-it-cannot-read.md)) — after re-measuring every number the ADR states.
+
+- **The tree was read before anything was edited.** `git status` held the previous run's tool changes (`object_member`/`array_member`, the guarded `show`, the warning `graph`, `build_graph` skipping a record it cannot read, `TOOL_VERSION` 0.17.2), `ReaderRobustnessTests` (eight tests), the `Fixed` changelog entry and ADR-0032; tests were green at 321. The missing pieces were STATE, HANDOFF, SESSION, MEMORY and the commit.
+- **The measurement was re-derived, not inherited.** `git show HEAD:tools/variorum.py` imported beside the working tree's: the same sweep (every member of every vector record overwritten with thirteen JSON values, both commands) gives **104,728 calls and 7,179 crashes at `HEAD`** — 6,894 `AttributeError` and 285 `TypeError` — and **0 in the working tree**. Of the 104,728 calls, 6,736 (3,368 mutated records) are over records `validate_record` accepts, and none of those crashed at `HEAD`: the defect was confined to rejected records, which is where `show` is most useful. The changelog's ten-site decomposition sums to 7,179.
+- **The bite proof was re-run.** Restoring `record.get("artifact", {})` in `command_show` failed `test_no_mutation_of_a_vector_record_ends_in_a_traceback` with `attestation/empty-array: artifact = empty (show)` among the named failures; the file was restored from a scratch copy and `cmp` reported it byte for byte; the suite went green again at 321.
+- **The CLI was exercised by hand in five shapes:** a record whose `artifact` is a string and `scheme` an array prints `(not an object)` for both; `state.transitions: null` prints `(transitions unreadable)`; `lineage.parents: null` prints `(parents unreadable)`; a file holding `[]` gets `<path>: the record is not a JSON object` and exit `1`; `graph` draws `warning: … lineage is not an object` and `lineage.parents is not an array` on stderr and exits `0` with no edges.
+- **Docs:** STATE (`Verified on the last session`, ADRs 0001–0032), HANDOFF, SESSION and MEMORY. No file outside the repository changed; the reader-sweep scripts live in the scratch directory.
+
+**Verified:** 321 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv in the scratch directory) and OK without it (8 schema tests skip, 313 run); `conform --coverage --verbose` 270/270 PASS, `114/158` rules referenced, `44` exempt, `0` uncovered, profile unchanged (core 202 = 86 + 116, lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 run and 184 skipped under `core`-and-no-bridge); all seven examples validate; `variorum 0.17.2 (spec 0.1)`.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **The four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string"; whether `REC-7`'s `model` should be typed in the schema; and whether a JSON number with a zero fractional part (`1.0`) should be an integer to the schema or a float to the tool.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9`/`ATT-13` remain exempt from the suite by design: a vector describes one record and carries no key or artifact. `variorum verify` is where the comparisons are performed, and the exemptions say so.
+- **The limitation of `SCHEMA_ENFORCED`, stated rather than fixed.** A rule counts as completely decided when every reject vector citing it is rejected by the schema, and a vector can be rejected by an assertion unrelated to the rule it cites. The declaration says what the suite measures, not that a JSON Schema reader can decide the rule's meaning; narrowing it would need a per-vector reason, which is a different change.
+- **The limitation of `ReaderRobustnessTests`, stated rather than fixed.** The sweep mutates members the vector suite carries; a member no vector record has is not covered, the same limitation `SchemaMutationTests` states. A reader that grows a member needs a vector that carries it before the sweep can see the shape.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-05 (the two record rules counted, and the declaration measured)
 
 **Did:** finished the piece the previous run left in the tree — `CON-5`/`CON-6` inside the coverage contract ([ADR-0031](../docs/adr/ADR-0031-the-two-record-rules-of-the-conformance-section-are-counted.md)) — after re-measuring every number its ADR stated. All three had drifted or were wrong, and the measurement found a second hole of a different kind.
 
