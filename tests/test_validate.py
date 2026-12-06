@@ -21,6 +21,7 @@ import copy
 import hashlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -1842,6 +1843,114 @@ class RecordLoadingTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as raised:
                 variorum.validate_record(record, Path(directory) / "absent.bin")
         self.assertIn("not a file", str(raised.exception))
+
+
+class UnreadableInputTests(unittest.TestCase):
+    """An input the process cannot decode or open is a sentence naming it.
+
+    Measured at the commit before ADR-0034: fifteen shapes across the CLI, of
+    which thirteen ended in a traceback — `UnicodeDecodeError` when the bytes
+    were not UTF-8, `PermissionError` when the mode denied the open — and the
+    remaining two printed the codec's message with no path at all. Every
+    reader now goes through `read_text_file`, so the shape is one sentence in
+    the tool's voice; the suite and coverage files become an issue.
+    """
+
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+
+    def path(self, name: str) -> Path:
+        return Path(self.directory.name) / name
+
+    def write(self, name: str, content: bytes) -> Path:
+        path = self.path(name)
+        path.write_bytes(content)
+        return path
+
+    def deny(self, path: Path) -> Path:
+        """Remove every read bit, restoring the mode when the test ends."""
+        os.chmod(path, 0o000)
+        self.addCleanup(os.chmod, path, 0o600)
+        return path
+
+    def test_a_record_that_is_not_utf8_is_refused_by_its_path(self) -> None:
+        path = self.write("record.json", b'\xff\xfe{"variorum": "0.1"}')
+        with self.assertRaises(SystemExit) as raised:
+            variorum.load_record(path)
+        message = str(raised.exception)
+        self.assertIn(str(path), message)
+        self.assertIn("not valid UTF-8", message)
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+                     "permission bits do not deny this process")
+    def test_a_record_that_cannot_be_opened_is_refused_by_its_path(self) -> None:
+        path = self.deny(self.write("record.json", b"{}"))
+        with self.assertRaises(SystemExit) as raised:
+            variorum.load_record(path)
+        message = str(raised.exception)
+        self.assertIn(str(path), message)
+        self.assertIn("cannot be read", message)
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+                     "permission bits do not deny this process")
+    def test_an_artifact_that_cannot_be_opened_is_refused_by_its_path(self) -> None:
+        path = self.deny(self.write("artifact.bin", b"hello"))
+        for reader in (variorum.file_digest, variorum.artifact_identifiers):
+            with self.subTest(reader=reader.__name__), self.assertRaises(SystemExit) as raised:
+                reader(path)
+            self.assertIn("cannot be read", str(raised.exception))
+            self.assertIn(str(path), str(raised.exception))
+
+    def test_a_document_that_is_not_utf8_is_refused_by_its_path(self) -> None:
+        path = self.write("document.spdx.json", b"\xff\xfe{}")
+        with self.assertRaises(SystemExit) as raised:
+            variorum.load_json_object(path)
+        self.assertIn("not valid UTF-8", str(raised.exception))
+        self.assertIn(str(path), str(raised.exception))
+
+    def test_a_key_that_is_not_utf8_is_a_usage_error_naming_it(self) -> None:
+        path = self.write("key.jwk", b"\xff\xfe{}")
+        with self.assertRaises(ValueError) as raised:
+            variorum.load_jwk(path)
+        self.assertIn("not valid UTF-8", str(raised.exception))
+        self.assertIn(str(path), str(raised.exception))
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+                     "permission bits do not deny this process")
+    def test_a_key_that_cannot_be_opened_is_a_usage_error_naming_it(self) -> None:
+        path = self.deny(self.write("key.jwk", b"{}"))
+        with self.assertRaises(ValueError) as raised:
+            variorum.load_jwk(path)
+        self.assertIn("cannot be read", str(raised.exception))
+        self.assertIn(str(path), str(raised.exception))
+
+    def test_a_suite_file_that_is_not_utf8_is_a_suite_error(self) -> None:
+        directory = self.path("vectors")
+        directory.mkdir()
+        (directory / "core.json").write_bytes(b"\xff\xfe{}")
+        vectors, issues = variorum.load_vectors(directory)
+        self.assertEqual([], vectors)
+        self.assertEqual(["CON-14"], [issue.rule for issue in issues])
+        self.assertIn("not valid UTF-8", str(issues[0]))
+        self.assertIn("core.json", str(issues[0]))
+
+    def test_an_exemptions_file_that_is_not_utf8_is_a_coverage_error(self) -> None:
+        path = self.write("exemptions.json", b"\xff\xfe{}")
+        exemptions, issues = variorum.load_exemptions(path)
+        self.assertEqual({}, exemptions)
+        self.assertEqual(["CON-24"], [issue.rule for issue in issues])
+        self.assertIn("not valid UTF-8", str(issues[0]))
+
+    def test_a_specification_file_that_is_not_utf8_is_a_coverage_error(self) -> None:
+        spec = self.path("spec")
+        (spec / "90-extensions").mkdir(parents=True)
+        (spec / "00-overview.md").write_bytes(b"# \xff\xfe\n")
+        summary, issues = variorum.coverage_report([], spec, {})
+        self.assertEqual([], summary)
+        self.assertEqual(["CON-24"], [issue.rule for issue in issues])
+        self.assertIn("00-overview.md", str(issues[0]))
+        self.assertIn("not valid UTF-8", str(issues[0]))
 
 
 class StampTests(unittest.TestCase):

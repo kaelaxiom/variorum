@@ -1,6 +1,29 @@
 # HANDOFF
 
-## Last session — 2026-12-06 (the stamper writes only a record it would accept)
+## Last session — 2026-12-06 (second run: an unreadable input gets a sentence)
+
+**Did:** closed the work the previous run left green but undocumented and uncommitted — the reference tool refuses a file it cannot decode or open with one sentence naming the path, in every command ([ADR-0034](../docs/adr/ADR-0034-an-unreadable-input-gets-a-sentence-naming-the-path.md)) — after re-measuring every number the ADR states.
+
+- **The tree was read before anything was edited.** `git status` held `read_text_file`, `unreadable_sentence`, the guarded `load_record`/`load_json_object`/`load_jwk`/`load_vectors`/`load_exemptions`/`coverage_report`/`file_digest`/`artifact_identifiers`, `TOOL_VERSION` 0.18.1, `UnreadableInputTests` (nine tests), the `Added` changelog entry and ADR-0034. Missing: the `Fixed` entry, STATE, HANDOFF, SESSION, MEMORY and the commit.
+- **The measurement was re-derived from two exported trees, not inherited.** `git archive 93cbe5f` and the working tree, each with the same fifteen shapes and the same fixtures: at `93cbe5f`, **13 of 15 ended in a traceback and 2 of 15 printed a codec message with no path**; in the working tree, **0 and 0**, with every message naming the file. One precision the re-measurement added: `verify` answers `no attestation to verify` before it reads a key, so its row was measured over a record carrying an attestation — a key fixture alone never reaches the decode. That sentence is now in the ADR's Context.
+- **Both bite proofs were re-run.** A bare `path.read_text` in `read_text_file` failed eight of the nine tests (`failures=6, errors=2`; the artifact test stayed green because its readers have their own `OSError` branch); removing `coverage_report`'s handler failed `test_a_specification_file_that_is_not_utf8_is_a_coverage_error` with the `ValueError` escaping. Each file was restored from a scratch copy and `cmp` reported it byte for byte; the suite went green again at 343.
+- **Docs:** the `Fixed` changelog entry (the `Added` one for the ADR was already in the tree), STATE (`Verified on the last session`, the test bullet, tool 0.18.1, 343 tests, ADRs 0001–0034), this entry, SESSION and MEMORY.
+
+**Verified:** 343 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv in the scratch directory) and OK without it (8 schema tests skip, 335 run); `conform --coverage --verbose` 270/270 PASS, `114/158` rules referenced, `44` exempt, `0` uncovered, profile unchanged (core 202 = 86 + 116, lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 run and 184 skipped under `core`-and-no-bridge); all seven examples validate; `variorum 0.18.1 (spec 0.1)`.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **The four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string"; whether `REC-7`'s `model` should be typed in the schema; and whether a JSON number with a zero fractional part (`1.0`) should be an integer to the schema or a float to the tool.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9`/`ATT-13` remain exempt from the suite by design: a vector describes one record and carries no key or artifact. `variorum verify` is where the comparisons are performed, and the exemptions say so.
+- **The limitation of `SCHEMA_ENFORCED`, stated rather than fixed.** A rule counts as completely decided when every reject vector citing it is rejected by the schema, and a vector can be rejected by an assertion unrelated to the rule it cites. The declaration says what the suite measures, not that a JSON Schema reader can decide the rule's meaning; narrowing it would need a per-vector reason, which is a different change.
+- **The limitation of `ReaderRobustnessTests`, stated rather than fixed.** The sweep mutates members the vector suite carries; a member no vector record has is not covered, the same limitation `SchemaMutationTests` states.
+- **The limitation of `StampTests`, stated rather than fixed.** The chain is the shortest legal run, not a history: the command cannot know when a decision was taken or whether an earlier state happened, and every transition it writes is credited to `--producer` at the moment of stamping. A project with a real decision log edits the transitions; ADR-0033 says so.
+- **The limitation of `UnreadableInputTests`, stated in ADR-0034 rather than fixed.** The permission shapes are skipped where the process can read anything (`root`) or the platform has no mode bits (`nt`), so those nine become seven on such a host; `Path.is_file()` swallows some `OSError`s and answers `False`, so a directory whose mode denies traversal still reads as `not a file`; and the text reader covers text inputs only, an artifact being refused by the `OSError` branch of the two readers that stream it.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-06 (first run: the stamper writes only a record it would accept)
 
 **Did:** closed a defect the tool had carried since the lifecycle changed under it — `stamp`, the one command that composes a record from nothing, wrote records its own validator rejects for four of its seven `--state` values, and had no test at all ([ADR-0033](../docs/adr/ADR-0033-the-stamper-writes-the-shortest-legal-history.md)).
 

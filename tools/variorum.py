@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.18.0"
+TOOL_VERSION = "0.18.1"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -264,9 +264,12 @@ def file_digest(path: Path) -> str:
     if not path.is_file():
         raise SystemExit(f"{path}: not a file")
     hasher = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            hasher.update(chunk)
+    try:
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                hasher.update(chunk)
+    except OSError as error:
+        raise SystemExit(unreadable_sentence(path, error)) from error
     return "sha256:" + hasher.hexdigest()
 
 
@@ -282,14 +285,39 @@ def artifact_identifiers(path: Path) -> tuple[str, str]:
     """
     if not path.is_file():
         raise SystemExit(f"{path}: not a file")
-    size = path.stat().st_size
-    digest = hashlib.sha256()
-    content = hashlib.sha1(b"blob %d\0" % size)
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-            content.update(chunk)
+    try:
+        size = path.stat().st_size
+        digest = hashlib.sha256()
+        content = hashlib.sha1(b"blob %d\0" % size)
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+                content.update(chunk)
+    except OSError as error:
+        raise SystemExit(unreadable_sentence(path, error)) from error
     return "sha256:" + digest.hexdigest(), content.hexdigest()
+
+
+def unreadable_sentence(path: Path, error: OSError) -> str:
+    """One sentence for a file the operating system will not open (ADR-0034)."""
+    return f"{path}: cannot be read — {error.strerror or error}"
+
+
+def read_text_file(path: Path) -> str:
+    """Read a UTF-8 text file, refusing in the tool's own voice (ADR-0034).
+
+    ``Path.read_text`` leaks two tracebacks a person cannot act on: a file the
+    process may not open, and bytes that are not UTF-8. Every reader goes
+    through this function, so either refusal becomes one sentence naming the
+    path. Raises ``ValueError`` on purpose: the caller keeps its own error
+    contract — a record or a document exits ``1``, a key file answers ``2``.
+    """
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{path}: not valid UTF-8 — {error}") from error
+    except OSError as error:
+        raise ValueError(unreadable_sentence(path, error)) from error
 
 
 def record_id_for(digest: str) -> str:
@@ -1946,8 +1974,9 @@ def load_jwk(path: Path) -> dict[str, Any]:
     """
     if not path.is_file():
         raise ValueError(f"{path}: not a file")
+    text = read_text_file(path)
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = json.loads(text)
     except json.JSONDecodeError as error:
         raise ValueError(f"{path}: not valid JSON — {error}") from error
     if not isinstance(document, dict):
@@ -2163,7 +2192,12 @@ def load_vectors(directory: Path) -> tuple[list[Vector], list[Issue]]:
         if path.name == "exemptions.json":
             continue
         try:
-            document = json.loads(path.read_text(encoding="utf-8"))
+            text = read_text_file(path)
+        except ValueError as error:
+            suite_errors.append(Issue("CON-14", str(error)))
+            continue
+        try:
+            document = json.loads(text)
         except json.JSONDecodeError as error:
             suite_errors.append(Issue("CON-14", f"{path.name}: not valid JSON — {error}"))
             continue
@@ -2328,7 +2362,11 @@ def load_exemptions(path: Path) -> tuple[dict[str, str], list[Issue]]:
     if not path.is_file():
         return {}, [Issue("CON-24", f"coverage requires an exemption file at {path}")]
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        text = read_text_file(path)
+    except ValueError as error:
+        return {}, [Issue("CON-24", str(error))]
+    try:
+        document = json.loads(text)
     except json.JSONDecodeError as error:
         return {}, [Issue("CON-24", f"{path.name}: not valid JSON — {error}")]
     if not isinstance(document, dict) or document.get("suite") != VECTOR_SUITE:
@@ -2368,7 +2406,7 @@ def rule_definitions(spec_dir: Path) -> dict[str, list[str]]:
     documents = sorted(spec_dir.glob("*.md")) + sorted((spec_dir / "90-extensions").glob("*.md"))
     definitions: dict[str, list[str]] = {}
     for path in documents:
-        for match in RULE_DEFINITION_PATTERN.finditer(path.read_text(encoding="utf-8")):
+        for match in RULE_DEFINITION_PATTERN.finditer(read_text_file(path)):
             definitions.setdefault(match.group(1), []).append(path.name)
     return definitions
 
@@ -2403,8 +2441,13 @@ def coverage_report(vectors: list[Vector], spec_dir: Path, exemptions: dict[str,
     the three: its reason says no record can decide the rule while a record
     does, which is what CON-25 forbids (ADR-0026).
     """
-    definitions = rule_definitions(spec_dir)
-    defined = spec_rule_ids(spec_dir)
+    try:
+        definitions = rule_definitions(spec_dir)
+        defined = spec_rule_ids(spec_dir)
+    except ValueError as error:
+        # The specification under the suite cannot be read; CON-24 cannot be
+        # evaluated, so the report names the file instead of a verdict.
+        return [], [Issue("CON-24", str(error))]
     cited = {rule for vector in vectors for rule in vector.rules}
     referenced = cited & defined
     listed = set(exemptions) & defined
@@ -2543,7 +2586,11 @@ def load_record(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise SystemExit(f"{path}: not a file")
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        text = read_text_file(path)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    try:
+        return json.loads(text)
     except json.JSONDecodeError as error:
         raise SystemExit(f"{path}: not valid JSON — {error}") from error
 
@@ -2553,7 +2600,11 @@ def load_json_object(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise SystemExit(f"{path}: not a file")
     try:
-        loaded = json.loads(path.read_text(encoding="utf-8"))
+        text = read_text_file(path)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    try:
+        loaded = json.loads(text)
     except json.JSONDecodeError as error:
         raise SystemExit(f"{path}: not valid JSON — {error}") from error
     if not isinstance(loaded, dict):

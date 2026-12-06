@@ -1167,3 +1167,39 @@ Hold the one command that writes a record from nothing to the standard the rest 
 - Owner review of the whole draft, the transfer to `cazucito`, the site's domain, `u-onoma`/`_index` registration — unchanged.
 - The four 0.2 questions recorded in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+---
+
+# SESSION — 2026-12-06 (second run: an unreadable input gets a sentence)
+
+## Objective
+
+Close the work the 2026-12-06 first run left green but undocumented and uncommitted — an input the reference tool cannot decode or open becomes one sentence naming the path ([ADR-0034](../docs/adr/ADR-0034-an-unreadable-input-gets-a-sentence-naming-the-path.md)) — and commit only after re-measuring every number its ADR states.
+
+## Done
+
+- **The tree was read before anything was edited.** `git status` held `read_text_file`/`unreadable_sentence`, the guarded readers (`load_record`, `load_json_object`, `load_jwk`, `load_vectors`, `load_exemptions`, `coverage_report`, `file_digest`, `artifact_identifiers`), `TOOL_VERSION` 0.18.1, `UnreadableInputTests` (nine tests), the `Added` changelog entry and ADR-0034. The suite was green at 343 both ways; the missing pieces were the `Fixed` entry, the documents and the commit.
+- **The measurement was re-derived from two exported trees, not inherited.** `git archive 93cbe5f` and the working tree, each with the same fifteen shapes and the same fixtures, both tools run in the same session: at `93cbe5f` **13 of 15 ended in a traceback** and **2 of 15 printed a codec message with no path**; in the working tree **0 and 0**, every message naming the file. The two pathless shapes are `sign` and `verify` with a key that is not UTF-8, already exiting `2`.
+- **One precision was added to the ADR by the re-measurement.** `verify` answers `no attestation to verify` before it reads any key, so a key fixture alone never reaches the decode; its row was measured over a record carrying an attestation, and the ADR's Context now says so. The first attempt at the sweep reproduced the pathless message against a record with no attestation and proved the point.
+- **Both bite proofs were re-run, not inherited.** A bare `path.read_text` in `read_text_file` failed eight of the nine tests (`failures=6, errors=2`; the artifact test stays green because its readers have their own `OSError` branch). Removing `coverage_report`'s handler failed `test_a_specification_file_that_is_not_utf8_is_a_coverage_error` with the `ValueError` escaping. Each file was restored from a scratch copy and `cmp` reported it byte for byte; the suite went green again at 343.
+- **Docs:** the `Fixed` changelog entry (the defect, the fifteen shapes, the seven callers and their exit codes, the nine tests), STATE (`Verified on the last session`, the test bullet, tool 0.18.1, 343 tests, ADRs 0001–0034), HANDOFF (this session's entry; the 2026-12-06 first run demoted to `Previous`), this entry and MEMORY.
+- **A cosmetic defect in the new code was fixed before the commit:** three blank lines between `read_text_file` and `record_id_for` reduced to two, so the module keeps PEP 8's separation.
+
+## Numbers
+
+- Tool 0.18.0 → **0.18.1**; tests 334 → **343**.
+- Suite unchanged: 270 vectors in fourteen groups; coverage `114/158` referenced, `44` exempt, `0` uncovered; profile unchanged (core 202 = 86 + 116, lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 run, 184 skipped under `core`-and-no-bridge).
+- No rule identifier, vector, schema assertion, example or conformance class was added or removed.
+
+## Decisions
+
+- **The sentence is built once and each caller keeps its own contract.** `read_text_file` raises `ValueError`; `load_record`/`load_json_object` turn it into `SystemExit` (`1`), `load_jwk` lets it out (`2` for `sign`/`verify`), `load_vectors` reports `CON-14` (`2`), `load_exemptions` and the specification scan report `CON-24` (`1`). Catching at eleven call sites was refused: the next reader would forget the pattern, which is how these two shapes survived ADR-0032.
+- **A decoder must not guess.** `errors="replace"` was refused: U+FFFD would move the failure to a JSON error describing the substitution, and a record whose damaged bytes fall outside the asserted members could be accepted.
+- **`CON-24` on an unreadable specification names the contract that could not be evaluated, not a rule the file violated** — the same use `load_exemptions` already makes of it for a missing file.
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- The permission shapes of `UnreadableInputTests` skip where the process can read anything or the platform has no mode bits; `Path.is_file()` still answers `False` for a directory whose mode denies traversal, and the text path covers text inputs only (an artifact is refused by the `OSError` branch). Stated in ADR-0034.
