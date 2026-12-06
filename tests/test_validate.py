@@ -1844,5 +1844,162 @@ class RecordLoadingTests(unittest.TestCase):
         self.assertIn("not a file", str(raised.exception))
 
 
+class StampTests(unittest.TestCase):
+    """`stamp` writes only what it can state, and never a record it would reject.
+
+    The command is the one place the tool composes a record from nothing, and
+    it had no test at all. Measured: four of the seven lifecycle states came
+    out as records `validate` rejects — `draft -> approved` is one hop and §5.4
+    allows two — a scheme name `SCH-2` forbids was written verbatim, and a
+    parent that is not a Variorum identifier was written into `lineage`.
+    ADR-0033 makes the state member the shortest legal run from a premise and
+    puts the composed record through the validator before anything is written.
+    """
+
+    FIXTURE = ROOT / "spec" / "vectors" / "fixtures" / "hello.txt"
+    SUCCESSOR = "urn:variorum:sha256:" + "b" * 64
+
+    def stamp(self, directory: str, **overrides: object) -> tuple[int, str, Path]:
+        options: dict[str, object] = {
+            "artifact": str(self.FIXTURE),
+            "output": str(Path(directory) / "variorum.json"),
+            "scheme": None,
+            "media_type": None,
+            "producer": None,
+            "parent": None,
+            "relation": "derivation",
+            "state": None,
+            "superseded_by": None,
+        }
+        options.update(overrides)
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            status = variorum.command_stamp(argparse.Namespace(**options))
+        return status, stderr.getvalue(), Path(str(options["output"]))
+
+    def test_every_state_is_written_as_a_record_that_conforms(self) -> None:
+        for state in sorted(variorum.STATES):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as directory:
+                options: dict[str, object] = {"state": state, "producer": "kael"}
+                if state == "superseded":
+                    options["superseded_by"] = self.SUCCESSOR
+                status, stderr, path = self.stamp(directory, **options)
+                self.assertEqual(0, status, stderr)
+                record = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(state, record["state"]["current"])
+                report = variorum.validate_record(record)
+                self.assertTrue(report.ok, [str(issue) for issue in report.errors])
+
+    def test_a_premise_is_written_without_a_transition_and_without_a_producer(self) -> None:
+        for state in ("draft", "candidate"):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as directory:
+                status, stderr, path = self.stamp(directory, state=state)
+                self.assertEqual(0, status, stderr)
+                self.assertEqual({"current": state, "transitions": []},
+                                 json.loads(path.read_text(encoding="utf-8"))["state"])
+
+    def test_no_state_member_without_the_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(directory, producer="kael")
+            self.assertEqual(0, status, stderr)
+            self.assertNotIn("state", json.loads(path.read_text(encoding="utf-8")))
+
+    def test_a_decision_state_needs_the_producer_who_decided(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(directory, state="approved")
+            self.assertEqual(2, status)
+            self.assertIn("--producer", stderr)
+            self.assertIn("STA-6", stderr)
+            self.assertFalse(path.exists())
+
+    def test_published_is_written_through_the_approval_the_matrix_requires(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(directory, state="published", producer="kael")
+            self.assertEqual(0, status, stderr)
+            transitions = json.loads(path.read_text(encoding="utf-8"))["state"]["transitions"]
+        self.assertEqual([("candidate", "approved"), ("approved", "published")],
+                         [(edge["from"], edge["to"]) for edge in transitions])
+        for edge in transitions:
+            self.assertEqual({"name": "kael", "kind": "human"}, edge["actor"])
+            self.assertRegex(edge["at"], variorum.TIMESTAMP_PATTERN)
+
+    def test_superseded_without_a_successor_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(directory, state="superseded", producer="kael")
+            self.assertEqual(2, status)
+            self.assertIn("STA-12", stderr)
+            self.assertIn("--superseded-by", stderr)
+            self.assertFalse(path.exists())
+
+    def test_superseded_with_a_successor_carries_it(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(
+                directory, state="superseded", producer="kael", superseded_by=self.SUCCESSOR
+            )
+            self.assertEqual(0, status, stderr)
+            record = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(self.SUCCESSOR, record["state"]["supersededBy"])
+        self.assertTrue(variorum.validate_record(record).ok)
+
+    def test_a_successor_without_supersession_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(directory, state="draft", superseded_by=self.SUCCESSOR)
+            self.assertEqual(2, status)
+            self.assertIn("--superseded-by", stderr)
+            self.assertFalse(path.exists())
+
+    def test_a_scheme_name_the_rules_reject_is_refused_and_nothing_is_written(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(directory, scheme=("Bad Name", "1.0"))
+            self.assertEqual(1, status)
+            self.assertIn("[SCH-2]", stderr)
+            self.assertIn("nothing was written", stderr)
+            self.assertFalse(path.exists())
+
+    def test_a_parent_that_is_not_an_identifier_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(directory, parent="not-an-id")
+            self.assertEqual(1, status)
+            self.assertIn("[LIN-3]", stderr)
+            self.assertFalse(path.exists())
+
+    def test_a_warning_is_reported_and_the_record_is_still_written(self) -> None:
+        # CORE-7 is a SHOULD: a lineage without the declaration warns and the
+        # record is valid (ADR-0005). The probe must not turn it into a refusal.
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(directory, parent=variorum.record_id_for("sha256:" + "c" * 64))
+            self.assertEqual(0, status, stderr)
+            self.assertIn("warning [CORE-7]", stderr)
+            self.assertTrue(path.exists())
+            self.assertTrue(variorum.validate_record(json.loads(path.read_text(encoding="utf-8"))).ok)
+
+    def test_the_digest_and_the_size_come_from_the_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status, stderr, path = self.stamp(directory)
+            self.assertEqual(0, status, stderr)
+            record = json.loads(path.read_text(encoding="utf-8"))
+        digest = "sha256:" + hashlib.sha256(self.FIXTURE.read_bytes()).hexdigest()
+        self.assertEqual(digest, record["artifact"]["digest"])
+        self.assertEqual(variorum.record_id_for(digest), record["id"])
+        self.assertEqual(self.FIXTURE.stat().st_size, record["artifact"]["size"])
+        self.assertEqual(self.FIXTURE.name, record["artifact"]["name"])
+
+    def test_the_default_output_sits_next_to_the_artifact(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "copied.txt"
+            artifact.write_bytes(self.FIXTURE.read_bytes())
+            default = Path(directory) / "variorum.json"
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+                status = variorum.command_stamp(argparse.Namespace(
+                    artifact=str(artifact), output=None, scheme=None, media_type=None,
+                    producer=None, parent=None, relation="derivation", state=None,
+                    superseded_by=None,
+                ))
+            self.assertEqual(0, status)
+            self.assertTrue(default.exists())
+            self.assertEqual(str(default), stdout.getvalue().strip())
+
+
 if __name__ == "__main__":
     unittest.main()

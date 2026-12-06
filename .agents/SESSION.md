@@ -1131,3 +1131,39 @@ Close the work the previous run left green but undocumented and uncommitted — 
 - Owner review of the whole draft, the transfer to `cazucito`, the site's domain, `u-onoma`/`_index` registration — unchanged.
 - The four 0.2 questions recorded in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+
+---
+
+# SESSION — 2026-12-06
+
+## Objective
+
+Hold the one command that writes a record from nothing to the standard the rest of the tool meets: every record it composes must be one `validate` accepts, and every value it cannot know must be refused rather than invented.
+
+## Done
+
+- **The measurement, before anything was edited.** `stamp --state X` wrote one transition, `draft → X`. Through the CLI: `approved`, `published`, `rejected` and `superseded` each produced a file `validate` refuses with `[STA-10]` (and `superseded` with `[STA-12]`), because §5.4 lets `draft` reach only `candidate` and `archived`. `--scheme 'Bad Name' 1.0` produced an `SCH-2` violation and `--parent not-an-id` an `LIN-3`. Every case exited `0` and left a file on disk. `grep stamp tests/` matched only `timestamp`: the command had no test at all.
+- **`shortest_transition_path`** — breadth-first over `LEGAL_TRANSITIONS` from `INITIAL_STATES`, premises and neighbours in a fixed (sorted) order, returning the run of states ending at the target. The chain is computed from §5.4, so a future edit to the matrix changes the command in the same commit.
+- **`command_stamp`** composes `state` from the run: `draft`/`candidate` are premises (`transitions: []`, no actor), `approved`/`rejected`/`archived` are one hop from `candidate`, `published` is `candidate → approved → published`, `superseded` is `candidate → approved → superseded`. A decision state requires `--producer` (`STA-6` names the actor); the old `"unknown"` actor is gone. `superseded` requires `--superseded-by` (`STA-12`), refused when passed without supersession. The composed record goes through `validate_record` before writing: warnings printed and written, errors printed with their rule and nothing written. Exit `1` for a rule violation, `2` for a refusal that is not one (the `keygen` convention).
+- **`StampTests` (thirteen tests).** Every state stamped and validated; premises without transitions or producer; no `state` without the flag; a decision state without `--producer` refused naming `STA-6`; the `published` chain's edges and actor; `superseded` refused without the successor and carrying it with one; misplaced `--superseded-by` refused; `SCH-2` and `LIN-3` refusals with no file; a `CORE-7` warning printed and the record written; the digest, id and size recomputed from the fixture; the default output beside the artifact, with the printed path.
+- **Both bite proofs.** Restoring the one-hop history (`return ["draft", target]`) failed six cases naming `[STA-10]`; filtering the report to warnings — silencing the probe — failed the two refusal tests. `cmp` confirmed both restores byte for byte, and the suite went green again.
+- **Schema direction checked too:** all seven stamped records were run through `jsonschema` 4.26 against `schema/variorum.schema.json` and accepted, so the `CON-30` direction holds for what the command writes.
+- **Docs:** ADR-0033 (four options; the derivation; the stated limitation that the chain is the shortest history consistent with the asserted state, not a reconstruction), CHANGELOG (two `Added`, one `Fixed`), `docs/adoption.md`'s paragraph on what `stamp` writes (its "never writes a `lineage` or `state`" contradicted the flags), STATE, HANDOFF, this entry and MEMORY.
+
+## Numbers
+
+- Tool 0.17.2 → **0.18.0**; tests 321 → **334**.
+- Suite unchanged: 270 vectors in fourteen groups; coverage `114/158` referenced, `44` exempt, `0` uncovered; profile unchanged.
+- No rule identifier, vector, schema assertion, example or conformance class was added or removed.
+
+## Decisions
+
+- **The tool composes the shortest legal run, not a history.** `--state` asserts an end state; the matrix says which decisions that state implies. A run derived from §5.4 cannot drift from it, and the transitions it writes name the actor the user supplied (`--producer`) at the moment of stamping — the minimum the format allows, stated in ADR-0033.
+- **A value the command cannot observe is refused, not invented.** `supersededBy` is the first such value; `"unknown"` as an actor was the second, and both are now `2`-exit refusals with a sentence.
+- **The probe is the pattern, not a one-off.** A command whose output must satisfy rules validates what it will write, as `sign` already does with its placeholder; warnings pass, errors stop the write.
+
+## Open
+
+- Owner review of the whole draft, the transfer to `cazucito`, the site's domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions recorded in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.

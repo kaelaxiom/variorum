@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.17.2"
+TOOL_VERSION = "0.18.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -2569,10 +2569,58 @@ def command_digest(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def shortest_transition_path(target: str) -> list[str] | None:
+    """The shortest run of states that ends at ``target`` and starts at a premise.
+
+    A record with no transitions may hold only `draft` or `candidate` (§5.3,
+    `STA-7`), and its first transition must start at one of the two (`STA-9`),
+    so a lifecycle the tool writes has to begin there. Every following edge
+    must be one §5.4 lists (`STA-10`). Breadth-first over that matrix, with the
+    premises and the neighbours taken in a fixed order, so the same target
+    always yields the same run and the run can never be a history the matrix
+    forbids. Returns ``None`` when no legal run reaches the target.
+    """
+    if target in INITIAL_STATES:
+        return [target]
+    frontier: list[list[str]] = [[premise] for premise in sorted(INITIAL_STATES)]
+    seen = set(INITIAL_STATES)
+    while frontier:
+        following: list[list[str]] = []
+        for path in frontier:
+            for state in sorted(LEGAL_TRANSITIONS.get(path[-1], ())):
+                if state in seen:
+                    continue
+                if state == target:
+                    return path + [state]
+                seen.add(state)
+                following.append(path + [state])
+        frontier = following
+    return None
+
+
 def command_stamp(arguments: argparse.Namespace) -> int:
+    """Write a record for an artifact — and never one this tool would reject.
+
+    The digest and the size come from the bytes, never from a person. What the
+    command cannot know it refuses to invent: a state from `approved` onward
+    asserts that someone decided, so `--producer` is required to name the
+    actor (`STA-6`), and `superseded` additionally needs `--superseded-by`
+    (`STA-12`), an identifier the command has no way to observe. The state
+    member is the shortest legal run from a premise (§5.4), so a stamped
+    lifecycle cannot contain a transition the matrix forbids (ADR-0033). The
+    composed record is validated before anything is written: a warning is
+    printed and the record is written, an error is printed with its rule and
+    nothing is written.
+    """
     artifact = Path(arguments.artifact)
     if not artifact.is_file():
         raise SystemExit(f"{artifact}: not a file")
+    if arguments.superseded_by and arguments.state != "superseded":
+        print(
+            "--superseded-by is only meaningful with --state superseded; nothing was written",
+            file=sys.stderr,
+        )
+        return 2
 
     digest = file_digest(artifact)
     record: dict[str, Any] = {
@@ -2596,17 +2644,54 @@ def command_stamp(arguments: argparse.Namespace) -> int:
     if arguments.parent:
         record["lineage"] = {"parents": [{"id": arguments.parent, "relation": arguments.relation}]}
     if arguments.state:
-        record["state"] = {
-            "current": arguments.state,
-            "transitions": [] if arguments.state == "draft" else [
-                {
-                    "from": "draft",
-                    "to": arguments.state,
-                    "actor": {"name": arguments.producer or "unknown", "kind": "human"},
-                    "at": now_timestamp(),
-                }
-            ],
-        }
+        path = shortest_transition_path(arguments.state)
+        if path is None:
+            print(
+                f"--state {arguments.state}: no legal run of transitions reaches it (§5.4); "
+                "nothing was written",
+                file=sys.stderr,
+            )
+            return 2
+        if len(path) == 1:
+            # A premise: nobody decided anything, so the record states the
+            # premise and carries no transition (ADR-0017).
+            record["state"] = {"current": arguments.state, "transitions": []}
+        else:
+            if not arguments.producer:
+                print(
+                    f"--state {arguments.state} records a decision, and a transition names who "
+                    "decided (STA-6); pass --producer; nothing was written",
+                    file=sys.stderr,
+                )
+                return 2
+            at = now_timestamp()
+            actor = {"name": arguments.producer, "kind": "human"}
+            record["state"] = {
+                "current": arguments.state,
+                "transitions": [
+                    {"from": source, "to": target, "actor": dict(actor), "at": at}
+                    for source, target in zip(path, path[1:])
+                ],
+            }
+        if arguments.state == "superseded":
+            if not arguments.superseded_by:
+                print(
+                    "--state superseded needs --superseded-by: STA-12 requires the identifier of "
+                    "the artifact that replaced this one, and this command cannot observe it; "
+                    "nothing was written",
+                    file=sys.stderr,
+                )
+                return 2
+            record["state"]["supersededBy"] = arguments.superseded_by
+
+    report = validate_record(record)
+    for issue in report.warnings:
+        print(f"warning {issue}", file=sys.stderr)
+    if not report.ok:
+        for issue in report.errors:
+            print(issue, file=sys.stderr)
+        print("the record that would have been written does not conform; nothing was written", file=sys.stderr)
+        return 1
 
     target = Path(arguments.output) if arguments.output else artifact.parent / "variorum.json"
     target.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -3008,6 +3093,11 @@ def build_parser() -> argparse.ArgumentParser:
     stamp_parser.add_argument("--parent", help="Variorum id of the parent artifact")
     stamp_parser.add_argument("--relation", default="derivation", choices=sorted(RELATIONS))
     stamp_parser.add_argument("--state", choices=sorted(STATES))
+    stamp_parser.add_argument(
+        "--superseded-by",
+        metavar="ID",
+        help="Variorum id of the artifact that replaced this one (required with --state superseded)",
+    )
     stamp_parser.set_defaults(handler=command_stamp)
 
     validate_parser = subparsers.add_parser("validate", help="check a record against the specification")

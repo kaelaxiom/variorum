@@ -57,7 +57,7 @@ sha256sum syllabus.pdf
 
 ## 3. Declare what you satisfy
 
-`stamp` writes the five required members, fills `artifact`'s descriptive members, and adds `producer` when it is given one — but it never writes a conformance declaration, and it never invents a `lineage`, `recipe` or `state`. Add the declaration yourself, because it is a claim about your implementation, not about this artifact (`CORE-7`):
+`stamp` writes the five required members, fills `artifact`'s descriptive members, and adds `producer` when it is given one. It writes `lineage` only when `--parent` asks for one and `state` only when `--state` does; the transitions are then the shortest run §5.4 allows from a premise, every decision in it credited to `--producer`, and `--state superseded` also needs `--superseded-by` because `STA-12` requires the successor and the command cannot observe it. It never writes a `recipe` or a conformance declaration, and it validates the record it composed before writing: a warning is printed and the record is written, an error is printed with its rule and nothing is written. Add the declaration yourself, because it is a claim about your implementation, not about this artifact (`CORE-7`):
 
 ```json
 "extensions": { "variorum:conformance": ["core"] }
