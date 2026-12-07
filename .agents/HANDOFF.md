@@ -1,6 +1,30 @@
 # HANDOFF
 
-## Last session — 2026-12-06 (second run: an unreadable input gets a sentence)
+## Last session — 2026-12-06 (third run: the signer reports the rule a non-object record breaks)
+
+**Did:** closed the work the previous run left green but undocumented and uncommitted — `sign` no longer ends in a traceback over a record that is not a JSON object, and reports `CORE-1` instead ([ADR-0035](../docs/adr/ADR-0035-the-signer-reports-the-rule-a-non-object-record-breaks.md)) — after re-measuring every number the ADR states.
+
+- **The tree was read before anything was edited.** `git status` held the guarded probe in `command_sign`, `TOOL_VERSION` 0.18.2, the five-subtest `SignCommandTests` case and ADR-0035; tests were green at 344 both ways. Missing: the `Fixed` changelog entry, STATE, HANDOFF, SESSION, MEMORY and the commit.
+- **The measurement was re-derived from two exported trees, not inherited.** `git archive 9b4fd69` and the working tree, the same nine commands (`digest`, `stamp`, `validate`, `check-spdx`, `check-cyclonedx`, `show`, `graph`, `verify`, `sign`) against the same eight shapes (`[]`, `"hello"`, `42`, `null`, `true`, an empty file, whitespace, `{}`), each call in its own scratch directory with a fresh key: at `9b4fd69` **72 calls, 5 tracebacks, every one in `sign`** — `TypeError` for the list, the string, the number, `NoneType` and `bool` — and **0** in the working tree, where each of the five now exits `1` with `[CORE-1]` and `refusing to sign a record that does not conform` and leaves the bytes untouched (checked by hash before and after). The empty file and whitespace answer with the `not valid JSON` sentence on both trees, and `{}` takes the ordinary refusal.
+- **The bite proof was re-run.** Restoring the unguarded one-line probe failed the new test with `errors=5`, one `TypeError` per subtest (`list indices must be integers or slices, not str`, `'str' object does not support item assignment`, `argument of type 'int' is not iterable`, and the same for `NoneType` and `bool`); the tool was restored from a scratch copy and `cmp` reported it byte for byte (`f52aa528…`).
+- **Docs:** the `Fixed` changelog entry, STATE (the new bullet, the test bullet, tool 0.18.2, 344 tests, ADRs 0001–0035), this entry, SESSION and MEMORY.
+
+**Verified:** 344 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv in the scratch directory) and OK without it (8 schema tests skip, 336 run); `conform --coverage --verbose` 270/270 PASS, `114/158` rules referenced, `44` exempt, `0` uncovered, profile unchanged (core 202 = 86 + 116, lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 run and 184 skipped under `core`-and-no-bridge); all seven examples validate; `variorum 0.18.2 (spec 0.1)`.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **The four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string"; whether `REC-7`'s `model` should be typed in the schema; and whether a JSON number with a zero fractional part (`1.0`) should be an integer to the schema or a float to the tool.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9`/`ATT-13` remain exempt from the suite by design: a vector describes one record and carries no key or artifact. `variorum verify` is where the comparisons are performed, and the exemptions say so.
+- **The limitation of `SCHEMA_ENFORCED`, stated rather than fixed.** A rule counts as completely decided when every reject vector citing it is rejected by the schema, and a vector can be rejected by an assertion unrelated to the rule it cites. The declaration says what the suite measures, not that a JSON Schema reader can decide the rule's meaning; narrowing it would need a per-vector reason, which is a different change.
+- **The limitation of `ReaderRobustnessTests`, stated rather than fixed.** The sweep mutates members the vector suite carries; a member no vector record has is not covered, the same limitation `SchemaMutationTests` states.
+- **The limitation of `StampTests`, stated rather than fixed.** The chain is the shortest legal run, not a history: the command cannot know when a decision was taken or whether an earlier state happened, and every transition it writes is credited to `--producer` at the moment of stamping. A project with a real decision log edits the transitions; ADR-0033 says so.
+- **The limitation of `UnreadableInputTests`, stated in ADR-0034 rather than fixed.** The permission shapes are skipped where the process can read anything (`root`) or the platform has no mode bits (`nt`), so those nine become seven on such a host; `Path.is_file()` swallows some `OSError`s and answers `False`, so a directory whose mode denies traversal still reads as `not a file`; and the text reader covers text inputs only, an artifact being refused by the `OSError` branch of the two readers that stream it.
+- **The limitation of ADR-0035, stated rather than fixed.** The guard is in the command that probes, not in the probe: `record_with_a_placeholder_signature` still requires a mapping, and a future command that deep-copies a record and edits a member must ask the same question before it calls one; the 72-call sweep is the measurement behind the ADR, while the five subtests pin the one site that failed.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-06 (second run: an unreadable input gets a sentence)
 
 **Did:** closed the work the previous run left green but undocumented and uncommitted — the reference tool refuses a file it cannot decode or open with one sentence naming the path, in every command ([ADR-0034](../docs/adr/ADR-0034-an-unreadable-input-gets-a-sentence-naming-the-path.md)) — after re-measuring every number the ADR states.
 

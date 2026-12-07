@@ -548,6 +548,22 @@ class SignCommandTests(unittest.TestCase):
         self.assertEqual(1, status)
         self.assertIn("[ATT-1]", errors)
 
+    def test_a_record_that_is_not_a_json_object_is_refused_naming_core_1(self) -> None:
+        # The command validates before it writes, and the placeholder probe
+        # deep-copies the record and rewrites the member it is about to add.
+        # Over a list or a string the edit raised — five shapes, five
+        # tracebacks — where the file breaks `CORE-1` and `validate` says so
+        # (ADR-0035). A refusal leaves the bytes untouched.
+        for content in ("[]\n", '"hello"\n', "42\n", "null\n", "true\n"):
+            with self.subTest(content=content):
+                self.record_path.write_text(content, encoding="utf-8")
+                before = self.record_path.read_bytes()
+                status, _output, errors = self.sign()
+                self.assertEqual(1, status, errors)
+                self.assertIn("[CORE-1]", errors)
+                self.assertIn("refusing to sign", errors)
+                self.assertEqual(before, self.record_path.read_bytes())
+
     def test_a_key_that_cannot_sign_is_a_usage_error(self) -> None:
         status, _output, errors = self.sign(key=str(self.public))
         self.assertEqual(2, status)

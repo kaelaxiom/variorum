@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.18.1"
+TOOL_VERSION = "0.18.2"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -3042,7 +3042,14 @@ def command_sign(arguments: argparse.Namespace) -> int:
     report = validate_record(record, artifact)
     for issue in report.warnings:
         print(f"warning {issue}", file=sys.stderr)
-    if not report.ok and not validate_record(record_with_a_placeholder_signature(record), artifact).ok:
+    # A record that is not a JSON object breaks `CORE-1`, and the placeholder
+    # probe deep-copies the record and rewrites a member, so it is meaningful
+    # only for an object: asked of a list it would raise instead of reporting
+    # the rule the file breaks (ADR-0035).
+    probe_ok = isinstance(record, dict) and validate_record(
+        record_with_a_placeholder_signature(record), artifact
+    ).ok
+    if not report.ok and not probe_ok:
         for issue in report.errors:
             print(issue, file=sys.stderr)
         print("refusing to sign a record that does not conform", file=sys.stderr)

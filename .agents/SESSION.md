@@ -1203,3 +1203,37 @@ Close the work the 2026-12-06 first run left green but undocumented and uncommit
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - The permission shapes of `UnreadableInputTests` skip where the process can read anything or the platform has no mode bits; `Path.is_file()` still answers `False` for a directory whose mode denies traversal, and the text path covers text inputs only (an artifact is refused by the `OSError` branch). Stated in ADR-0034.
+
+---
+
+# SESSION — 2026-12-06 (third run: the signer reports the rule a non-object record breaks)
+
+## Objective
+
+Close the piece the 2026-12-06 second run left green but undocumented and uncommitted: `sign` is the one command that edits the record it reads, and over a file whose JSON is not an object its placeholder probe raised instead of reporting the rule the file breaks ([ADR-0035](../docs/adr/ADR-0035-the-signer-reports-the-rule-a-non-object-record-breaks.md)). Re-measure every number the ADR states before committing.
+
+## Done
+
+- **The tree was read before anything was edited.** `git status` held the guarded probe in `command_sign` (`probe_ok = isinstance(record, dict) and …`), `TOOL_VERSION` 0.18.2, the new `SignCommandTests` case with five subtests, and ADR-0035 as an untracked file. The suite was green at 344 both ways. Missing: the `Fixed` changelog entry, STATE, HANDOFF, SESSION, MEMORY and the commit.
+- **The 72-call sweep was re-derived from two exported trees, not inherited.** `git archive 9b4fd69` into the scratch directory, beside the working tree; one fresh scratch directory and one fresh key per call; nine commands (`digest`, `stamp`, `validate`, `check-spdx`, `check-cyclonedx`, `show`, `graph`, `verify`, `sign`) against eight shapes (`[]`, `"hello"`, `42`, `null`, `true`, an empty file, whitespace, `{}`). At `9b4fd69`: **72 calls, 5 tracebacks, every one in `sign`**, one per non-object shape — `TypeError: list indices must be integers or slices, not str`, `'str' object does not support item assignment`, `argument of type 'int' is not iterable`, and the same for `NoneType` and `bool`. In the working tree: **72 calls, 0 tracebacks**; each of the five shapes exits `1` with `[CORE-1] the record must be a JSON object`, then `refusing to sign a record that does not conform`, and the file's SHA-256 is identical before and after. The empty file and whitespace answer with `not valid JSON` on both trees; `{}` takes the ordinary refusal on both.
+- **The bite proof was re-run.** Replacing the guarded probe with the old one-line expression failed the new test with `errors=5`, one `TypeError` per subtest; the tool was restored from a scratch copy and `cmp` reported it byte for byte (`f52aa52845c2139ef4d0fe24b1a06e76593cb7977c3b262b7e978bf90e574721`), after which `SignCommandTests` was green at twelve tests.
+- **Docs:** the `Fixed` changelog entry (the defect, the sweep, the guard, the five subtests, the ADR link), STATE (the new bullet, the test bullet, tool 0.18.2, 344 tests, ADRs 0001–0035), HANDOFF (this entry; the second run demoted to `Previous`), this entry and MEMORY.
+
+## Numbers
+
+- Tool 0.18.1 → **0.18.2**; tests 343 → **344**.
+- Suite unchanged: 270 vectors in fourteen groups; coverage `114/158` referenced, `44` exempt, `0` uncovered; profile unchanged (core 202 = 86 + 116, lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 run, 184 skipped under `core`-and-no-bridge).
+- No rule identifier, vector, schema assertion, example or conformance class was added or removed.
+
+## Decisions
+
+- **A non-object record gets the rule it breaks, not a reader's sentence.** `sign` already has a refusal path whose shape is "print the rule, decline, exit `1`, write nothing", and `[CORE-1]` is what `validate` prints for the same bytes; giving the command a different answer (`<path>: the record is not a JSON object`) would leave a reader reconciling two messages for one file (ADR-0035, four options recorded).
+- **The guard lives in the command, not in the probe**, because the probe's other caller does not exist yet and `load_record` must keep letting `validate` judge a malformed document; the limitation is stated in the ADR rather than hidden.
+- **No new rule and no new sentence:** `CORE-1` already says "a record MUST be a JSON object encoded in UTF-8", and the refusal message already existed.
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- The guard is in the command that probes, not in the probe: a future command that deep-copies a record and edits a member must ask the same question; the sweep is the measurement behind ADR-0035, not a test.
