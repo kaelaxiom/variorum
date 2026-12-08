@@ -44,6 +44,10 @@ The remaining steps are applications of rules stated elsewhere, performed in thi
 
 **ATT-8.** A verifier MUST fail if any declared attestation does not verify. Partial verification MUST be reported explicitly and MUST NOT be presented as a valid record.
 
+**ATT-15.** An `ed25519` verifier MUST treat a public key of small order — a point whose eightfold sum is the identity — as not verifying.
+
+Rationale: key generation produces a multiple of the base point, and the base point has prime order, so no conforming signer produces such a key. The identity point in particular accepts the signature `(identity, 0)` over every message: a verifier that accepted it would report a signature nobody made.
+
 ## 6.5 Multiple signatures
 
 **ATT-9.** When `attestation` is an array, each element MUST verify independently against the same canonical bytes.

@@ -280,6 +280,22 @@ class Ed25519Tests(unittest.TestCase):
         field = variorum.ED25519_FIELD
         self.assertFalse(variorum.ed25519_verify(int.to_bytes(field, 32, "little"), b"", b"\x00" * 64))
 
+    def test_a_public_key_of_small_order_is_refused(self) -> None:
+        # ATT-15. The identity and the order-two point are canonical encodings,
+        # so they are refused for their order and not for their shape; the
+        # signature (identity, 0) is one anybody can write without a key.
+        identity = variorum.ED25519_IDENTITY
+        order_two = int.to_bytes(variorum.ED25519_FIELD - 1, 32, "little")
+        forged = identity + bytes(32)
+        for label, public in (("identity", identity), ("order 2", order_two)):
+            with self.subTest(key=label):
+                self.assertIsNotNone(variorum._ed25519_decode(public))
+                for message in (b"", b"hello", b'{"anything": true}'):
+                    self.assertFalse(variorum.ed25519_verify(public, message, forged))
+
+    def test_the_base_point_is_not_of_small_order(self) -> None:
+        self.assertFalse(variorum._ed25519_has_small_order(variorum.ED25519_BASE))
+
     def test_wrong_lengths_are_refused(self) -> None:
         public = variorum.ed25519_public_key(b"\x01" * 32)
         signature = variorum.ed25519_sign(b"\x01" * 32, b"m")
@@ -618,6 +634,27 @@ class VerifyCommandTests(unittest.TestCase):
         status, _output, errors = self.verify(key=[str(self.other_public)])
         self.assertEqual(1, status)
         self.assertIn("does not verify", errors)
+
+    def test_a_key_of_small_order_verifies_nothing(self) -> None:
+        # The record an attacker would write: the identity point as the
+        # commitment and a zero scalar, checked against a key that is the
+        # identity. Before ATT-15 the command answered "verified", exit 0.
+        identity = variorum.ED25519_IDENTITY
+        record = copy.deepcopy(self.signed)
+        record["attestation"] = {
+            "algorithm": "ed25519",
+            "signature": variorum._b64url_encode(identity + bytes(32)),
+        }
+        self.write(record)
+        degenerate = self.directory / "identity.jwk"
+        degenerate.write_text(
+            json.dumps({"kty": "OKP", "crv": "Ed25519", "x": variorum._b64url_encode(identity)}),
+            encoding="utf-8",
+        )
+        status, output, errors = self.verify(key=[str(degenerate)])
+        self.assertEqual(1, status)
+        self.assertNotIn("verified over the JCS bytes", output)
+        self.assertIn("[ATT-8]", errors)
 
     def test_a_record_without_an_attestation_says_so_and_exits_two(self) -> None:
         self.write(record_with())

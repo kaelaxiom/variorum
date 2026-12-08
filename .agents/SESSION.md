@@ -1237,3 +1237,41 @@ Close the piece the 2026-12-06 second run left green but undocumented and uncomm
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - The guard is in the command that probes, not in the probe: a future command that deep-copies a record and edits a member must ask the same question; the sweep is the measurement behind ADR-0035, not a test.
+
+---
+
+# SESSION — 2026-12-07 (a verifier refuses a public key of small order)
+
+## Objective
+
+Close the piece the 2026-12-06 third run left green but undocumented and uncommitted: `ed25519_verify` accepted a public key of small order, and the identity in particular verified `(identity, 0)` over every message, so a record carrying a signature nobody made printed `OK` ([ADR-0036](../docs/adr/ADR-0036-a-verifier-refuses-a-public-key-of-small-order.md)). Re-measure every number the ADR and the changelog state before committing.
+
+## Done
+
+- **The tree was read before anything was edited.** `git status` held the guard in `ed25519_verify` (`if a is None or _ed25519_has_small_order(a)`), `ED25519_IDENTITY`, `_ed25519_has_small_order`, `TOOL_VERSION` 0.18.3, three tests across `Ed25519Tests` and `VerifyCommandTests`, `ATT-15` and its rationale in §6.4, the exemption entry, one `Added` pair and one `Fixed` entry in the changelog, and ADR-0036 as an untracked file. The suite was green at 347 both ways. Missing: STATE, HANDOFF, SESSION, MEMORY and the commit.
+- **The measurement was re-derived from an exported tree and through the CLI, not inherited.** `git archive 70ea8e5` into the scratch directory, beside the working tree, the same forged record and the same JWK: at `70ea8e5` **exit `0`** with `OK — 1 attestation(s) verified over the JCS bytes of the record with 1 key(s)`; in the working tree **exit `1`**, `[ATT-8] attestation[0] does not verify`, no `verified` line. At the primitive, `70ea8e5` returned `True` for the identity over all five probe messages (`b""`, `b"hello"`, `b'{"anything": true}'`, `b"b"`, `b"d"`) and for the order-two point (`y = p − 1`) over four of them; the working tree returns `False` for both over all five, and the base point is not of small order.
+- **The parity behind the order-two pattern was computed, not assumed.** For each of the five messages, `k = SHA-512(R ‖ A ‖ M) mod L` with `A` the order-two encoding: `b""` is odd and the other four are even, exactly the set the old primitive accepted — the equation holds iff `k` is even, which is why the zero scalar signature is not universal under this key.
+- **A precision the re-measurement added to the ADR.** Its Context enumerated two messages for the order-two key, which reads as the set it was a sample of; the sentence now states the five-message probe and the accepted set, so a future audit can reproduce it.
+- **The bite proof was re-run.** Restoring `if a is None:` failed three subtests — `identity`, `order 2` and the command's `1 != 0` — and the tool was restored from a scratch copy with `cmp` reporting it byte for byte (`2c325691852f66b2be48c5c04d698ddcadd439b9749005a72d4782bac7ce4828`), after which `tests.test_attestation` was green at 60 tests.
+- **Docs:** STATE (the new bullet, `ATT-15` in `spec/06`'s line, tool 0.18.3, 347 tests, ADRs 0001–0036, `159` in `Next`), HANDOFF (this entry; the third run of 2026-12-06 demoted to `Previous`), this entry and MEMORY.
+
+## Numbers
+
+- Tool 0.18.2 → **0.18.3**; tests 344 → **347**; defined rules 186 → **187**, exactly `ATT-15`.
+- Suite unchanged: 270 vectors in fourteen groups; coverage `114/159` referenced, `45` exempt, `0` uncovered (114 + 45 = 159) — the referenced count did not move, the denominator grew by the rule and the exemption by its reason.
+- Profile unchanged (core 202 = 86 + 116, lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 run, 184 skipped under `core`-and-no-bridge).
+- No record member, schema assertion, vector, example or conformance class was added or removed.
+
+## Decisions
+
+- **The refusal is an ordinary verification failure, not a usage error about the file.** A JWK whose `x` is a canonical 32-byte point is well formed; `verify` prints `[ATT-8]` and exits `1`, with no new message and no new exit code (ADR-0036, options 1–2 recorded and refused).
+- **The guard lives in `ed25519_verify`, not in the JWK loader.** It reaches every caller of the primitive, including the tests; a check in `load_verification_key` would leave the primitive willing to accept the identity, and would turn a verdict into a file error.
+- **Small order is refused; full subgroup membership is not required.** `[8]P = identity` is one multiplication and refuses the class that verifies without a private key; `[L]A = identity` would cost a second full scalar multiplication for a class no demonstrated forgery needs. The mixed-order limitation is stated in the ADR rather than hidden.
+- **The rule is exempt from the vector suite with the ground `signing key`**, for the reason that keeps `ATT-8`/`ATT-9`/`ATT-13` out: a vector describes one record and carries no key material.
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- A mixed-order key (outside the prime-order subgroup but not of small order) is still accepted; ADR-0036 records what widening the rule to `[L]A = identity` would cost.

@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.18.2"
+TOOL_VERSION = "0.18.3"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -1851,6 +1851,21 @@ def _ed25519_encode(point: Point) -> bytes:
     return int.to_bytes(y | ((x & 1) << 255), 32, "little")
 
 
+#: The identity point in its canonical encoding: y = 1, x = 0.
+ED25519_IDENTITY = b"\x01" + bytes(31)
+
+
+def _ed25519_has_small_order(point: Point) -> bool:
+    """True when [8]P is the identity, that is, when P's order divides the cofactor.
+
+    Such a point is not a public key key generation can produce (RFC 8032
+    §5.1.5 returns a multiple of the base point, whose order is the prime `L`),
+    and the identity in particular accepts `(identity, 0)` as a signature over
+    every message. `ed25519_verify` refuses every one of them (ATT-15).
+    """
+    return _ed25519_encode(_ed25519_multiply(8, point)) == ED25519_IDENTITY
+
+
 def _ed25519_decode(data: bytes) -> Point | None:
     """Decode 32 bytes into a point, rejecting every non-canonical form."""
     if len(data) != 32:
@@ -1899,11 +1914,17 @@ def ed25519_sign(seed: bytes, message: bytes) -> bytes:
 
 
 def ed25519_verify(public: bytes, message: bytes, signature: bytes) -> bool:
-    """Check a signature over a message (RFC 8032 §5.1.7), without the cofactor."""
+    """Check a signature over a message (RFC 8032 §5.1.7), without the cofactor.
+
+    A public key of small order is refused before the equation is checked
+    (ATT-15): no signer produces one, and the identity accepts `(identity, 0)`
+    over every message, so a verifier that used such a key would report a
+    signature nobody made.
+    """
     if len(public) != 32 or len(signature) != 64:
         return False
     a = _ed25519_decode(public)
-    if a is None:
+    if a is None or _ed25519_has_small_order(a):
         return False
     commitment = _ed25519_decode(signature[:32])
     if commitment is None:
