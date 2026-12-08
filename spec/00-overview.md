@@ -109,6 +109,10 @@ A record is a JSON object with the following members. Unknown members MUST be ig
 
 **CORE-1.** A record MUST be a JSON object encoded in UTF-8.
 
+**CORE-17.** A record MUST NOT contain duplicate member names, and MUST NOT contain an unpaired surrogate or a noncharacter in any member name or string value.
+
+Rationale: both shapes are JSON that two readers read differently. RFC 8259 §4 leaves the value of a repeated name to the receiver, and I-JSON forbids both duplicates and surrogate or noncharacter code points (RFC 7493 §2.1, §2.3). A record is signed as JCS (`ATT-6`), and RFC 8785 §3.1 requires the data it canonicalises to be I-JSON: a record carrying either shape has no bytes a signature could cover once and for all.
+
 **CORE-2.** The member `variorum` MUST be present and MUST contain the record format version as `<major>.<minor>`.
 
 **CORE-3.** A consumer MUST ignore members it does not recognise, and MUST NOT reject a record solely because it contains unknown members.

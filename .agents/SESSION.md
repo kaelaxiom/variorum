@@ -1275,3 +1275,39 @@ Close the piece the 2026-12-06 third run left green but undocumented and uncommi
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - A mixed-order key (outside the prime-order subgroup but not of small order) is still accepted; ADR-0036 records what widening the rule to `[L]A = identity` would cost.
+
+---
+
+# SESSION — 2026-12-08 (a document with no single reading is not a record)
+
+## Objective
+
+Close the piece the 2026-12-07 run left green but undocumented and uncommitted: Python's `json.loads` accepted three documents no reader can hold one value for, `validate` said `OK` to all three, `verify` ended in a traceback over two and printed `OK` over the third, and `sign` silently rewrote the third ([ADR-0037](../docs/adr/ADR-0037-a-document-with-no-single-reading-is-not-a-record.md)). Re-measure every number the ADR and the changelog state before committing.
+
+## Done
+
+- **The tree was read before anything was edited.** `git status` held `JsonDocumentError`, `parse_json_document`, `_object_without_repeated_names`, `_string_problem`/`_first_string_problem`, `_reject_non_finite`, the five readers routed through the parser, `TOOL_VERSION` 0.19.0, `CORE-17` and its rationale in §5, the exemption entry with the ground `producer`, and `tests/test_json_document.py` (eleven tests). The suite was green at 358 both ways. Missing: ADR-0037, the changelog, STATE, HANDOFF, SESSION, MEMORY, the bite proof and the commit.
+- **The measurement was re-derived from an exported tree and through the CLI, not inherited.** `git archive 5d219a8` into the scratch directory, beside the working tree, over one signed record — `examples/la-enpenso-shot-01/b0d1bfac8fc9.variorum.json`, declaring the `attestation` class and carrying a signature `verify` accepts — with each shape injected into the same bytes: at `HEAD`, `validate` printed `OK` and exited `0` for all three; `verify` tracebacked over `NaN` (`ValueError: NaN and Infinity are not permitted in JSON (RFC 8785 §3.2.2.3)` from `_jcs_number`) and over `"\ud800"` (`ValueError: the record holds a string that is not valid Unicode` from `canonicalise`), and over a record naming `id` twice — the true value last — printed `OK — 1 attestation(s) verified over the JCS bytes of the record with 1 key(s)` and exited `0`; `sign` refused the first two with exit `2` (the canonicaliser's `ValueError`, caught) and wrote the third with the top-level `id` once where the input named it twice. In the working tree every command exits `1`, no traceback, `[CORE-17]` on the two record shapes and `not valid JSON` on the token that is not JSON.
+- **The bite proof, one guard at a time.** Removing `parse_constant` failed six subtests (three tokens × the primitive test and the command test); removing `object_pairs_hook` failed four (top-level duplicate, nested duplicate, vector file, JWK); removing the string walk failed three (surrogate, noncharacter, the `verify` sentence). The three together are the pre-change parser and failed all thirteen. The tool was restored from a scratch copy and `cmp` reported it byte for byte (`1c1ff11a…`).
+- **Docs:** ADR-0037, CHANGELOG (one `Added` pair and one `Fixed` entry), STATE (the new bullet, `CORE-17` in `spec/00`'s line, tool 0.19.0, 358 tests, ADRs 0001–0037, `160` in `Next`), HANDOFF (this entry; the 2026-12-07 entry demoted to `Previous`), this entry and MEMORY.
+
+## Numbers
+
+- Tool 0.18.3 → **0.19.0**; tests 347 → **358**; defined rules 187 → **188**, exactly `CORE-17`.
+- Suite unchanged: 270 vectors in fourteen groups; coverage `114/160` referenced, `46` exempt, `0` uncovered (114 + 46 = 160) — the referenced count did not move, the denominator grew by the rule and the exemption by its reason.
+- Profile unchanged (core 202 = 86 + 116, lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 86 run, 184 skipped under `core`-and-no-bridge).
+- No record member, schema assertion, vector, example or conformance class was added or removed; all seven examples still validate.
+
+## Decisions
+
+- **The token that is not JSON gets no rule; the two shapes that are still JSON get one.** `NaN`/`Infinity`/`-Infinity` is not a JSON document at all, `CORE-1` already requires one, and the tool has always answered a syntax error with `not valid JSON` and no identifier. A duplicate member name and a noncharacter are valid UTF-8 and valid JSON — a noncharacter is `EF BF BF` — so no existing rule forbade them and `CORE-17` states them (ADR-0037, options 1–3 recorded and refused).
+- **One parser, five readers, each maps the refusal to the contract it already had** (ADR-0034's discipline): `load_record` and `load_json_object` exit `1` — the record with `[CORE-17]` in front, an SPDX or CycloneDX document citing no record rule; `load_jwk` raises `ValueError`, exit `2`; `load_vectors` reports `CON-14`, `load_exemptions` `CON-24`.
+- **`CORE-17` sits beside `CORE-1` in §5 and leaves it untouched.** Rewriting the format's most-cited rule to carry a condition only a canonicalising reader meets would change what every existing citation means; the new rule states the extra condition and its own rationale (RFC 8259 §4, RFC 7493 §2.1/§2.3, RFC 8785 §3.1).
+- **The rule is exempt from the vector suite with the ground `producer`,** because a vector's record is a JSON value inside the vector file where the parser that read the suite has already resolved the repetition, and the string shapes would make the vector file itself the document under test; deciding it needs a vector kind that carries raw text (`CON-22`).
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- The limitations of ADR-0037, stated rather than hidden: the check runs on the decoded text, so non-UTF-8 bytes are refused earlier by `read_text_file` with a different sentence and a UTF-16 document is not read at all; and a consumer whose parser resolves repetitions itself cannot apply `CORE-17`, which is why its ground is `producer`.

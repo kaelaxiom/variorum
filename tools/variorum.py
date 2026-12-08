@@ -44,11 +44,12 @@ import secrets
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.18.3"
+TOOL_VERSION = "0.19.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -318,6 +319,95 @@ def read_text_file(path: Path) -> str:
         raise ValueError(f"{path}: not valid UTF-8 — {error}") from error
     except OSError as error:
         raise ValueError(unreadable_sentence(path, error)) from error
+
+
+class JsonDocumentError(ValueError):
+    """A file that parses as JSON but is not one document with one reading.
+
+    ``rule`` names the Variorum rule the shape breaks when a record reader is
+    the caller (`CORE-17`), and is None for a token RFC 8259's grammar has no
+    production for — every caller phrases that one as "not valid JSON", as it
+    does for a syntax error.
+    """
+
+    def __init__(self, message: str, rule: str | None = None) -> None:
+        super().__init__(message)
+        self.rule = rule
+
+
+def _reject_non_finite(path: Path, token: str) -> Any:
+    """Refuse NaN, Infinity and -Infinity, which RFC 8259's grammar has no production for."""
+    raise JsonDocumentError(f"{path}: not valid JSON — {token} is not a JSON value (RFC 8259)")
+
+
+def _object_without_repeated_names(path: Path, pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build an object, refusing a repeated member name (CORE-17)."""
+    names = [name for name, _ in pairs]
+    for name in names:
+        if names.count(name) > 1:
+            raise JsonDocumentError(f"{path}: duplicate member name {name!r}", rule="CORE-17")
+    return dict(pairs)
+
+
+def _string_problem(value: str) -> str | None:
+    """The reason a string is not I-JSON (RFC 7493 §2.1), or None."""
+    for character in value:
+        code = ord(character)
+        if 0xD800 <= code <= 0xDFFF:
+            return f"the unpaired surrogate U+{code:04X}"
+        if 0xFDD0 <= code <= 0xFDEF or code & 0xFFFE == 0xFFFE:
+            return f"the noncharacter U+{code:04X}"
+    return None
+
+
+def _first_string_problem(value: Any) -> str | None:
+    """The first I-JSON string problem in a parsed value, or None."""
+    if isinstance(value, str):
+        return _string_problem(value)
+    if isinstance(value, dict):
+        for name, item in value.items():
+            problem = _string_problem(name) or _first_string_problem(item)
+            if problem is not None:
+                return problem
+    elif isinstance(value, list):
+        for item in value:
+            problem = _first_string_problem(item)
+            if problem is not None:
+                return problem
+    return None
+
+
+def parse_json_document(text: str, path: Path) -> Any:
+    """Parse the one JSON document ``text`` holds, refusing the shapes with no single reading.
+
+    Three documents parse with `json.loads` and have no defined value. A
+    non-finite number — ``NaN``, ``Infinity``, ``-Infinity`` — is Python's
+    extension: RFC 8259's grammar has no production for it, so the file is not
+    JSON and not a record (`CORE-1`). A member name repeated in one object and
+    a string holding a surrogate or a noncharacter are JSON, but I-JSON forbids
+    both (RFC 7493 §2.1, §2.3) and RFC 8785 §3.1 requires the data it
+    canonicalises to be I-JSON — and `ATT-6` signs exactly those bytes, so
+    either shape would leave the signature over a document with two readings
+    (`CORE-17`).
+
+    Raises `JsonDocumentError`, a ``ValueError``; each caller maps it to its
+    own contract, as with `read_text_file` (ADR-0034). The message names the
+    path and, for a repetition or a string, the member or the code point.
+    """
+    try:
+        document = json.loads(
+            text,
+            object_pairs_hook=partial(_object_without_repeated_names, path),
+            parse_constant=partial(_reject_non_finite, path),
+        )
+    except json.JSONDecodeError as error:
+        raise JsonDocumentError(f"{path}: not valid JSON — {error}") from error
+    problem = _first_string_problem(document)
+    if problem is not None:
+        raise JsonDocumentError(
+            f"{path}: {problem} is not an I-JSON string (RFC 7493 §2.1)", rule="CORE-17"
+        )
+    return document
 
 
 def record_id_for(digest: str) -> str:
@@ -1995,11 +2085,7 @@ def load_jwk(path: Path) -> dict[str, Any]:
     """
     if not path.is_file():
         raise ValueError(f"{path}: not a file")
-    text = read_text_file(path)
-    try:
-        document = json.loads(text)
-    except json.JSONDecodeError as error:
-        raise ValueError(f"{path}: not valid JSON — {error}") from error
+    document = parse_json_document(read_text_file(path), path)
     if not isinstance(document, dict):
         raise ValueError(f"{path}: a JWK is a JSON object")
     if document.get("kty") != "OKP" or document.get("crv") != "Ed25519":
@@ -2213,14 +2299,9 @@ def load_vectors(directory: Path) -> tuple[list[Vector], list[Issue]]:
         if path.name == "exemptions.json":
             continue
         try:
-            text = read_text_file(path)
+            document = parse_json_document(read_text_file(path), path)
         except ValueError as error:
             suite_errors.append(Issue("CON-14", str(error)))
-            continue
-        try:
-            document = json.loads(text)
-        except json.JSONDecodeError as error:
-            suite_errors.append(Issue("CON-14", f"{path.name}: not valid JSON — {error}"))
             continue
         if not isinstance(document, dict) or document.get("suite") != VECTOR_SUITE:
             suite_errors.append(Issue("CON-14", f"{path.name}: 'suite' must be '{VECTOR_SUITE}'"))
@@ -2383,13 +2464,9 @@ def load_exemptions(path: Path) -> tuple[dict[str, str], list[Issue]]:
     if not path.is_file():
         return {}, [Issue("CON-24", f"coverage requires an exemption file at {path}")]
     try:
-        text = read_text_file(path)
+        document = parse_json_document(read_text_file(path), path)
     except ValueError as error:
         return {}, [Issue("CON-24", str(error))]
-    try:
-        document = json.loads(text)
-    except json.JSONDecodeError as error:
-        return {}, [Issue("CON-24", f"{path.name}: not valid JSON — {error}")]
     if not isinstance(document, dict) or document.get("suite") != VECTOR_SUITE:
         return {}, [Issue("CON-24", f"{path.name}: 'suite' must be '{VECTOR_SUITE}'")]
     rules = document.get("rules")
@@ -2603,31 +2680,37 @@ def command_conform(arguments: argparse.Namespace) -> int:
 
 
 def load_record(path: Path) -> dict[str, Any]:
-    """Read a record from disk, raising a readable error when it is not JSON."""
+    """Read a record from disk, raising a readable error when it is not one JSON document.
+
+    A repeated member name and a string that is not I-JSON are `CORE-17`'s
+    and are reported with the rule; a shape RFC 8259's grammar has no
+    production for is "not valid JSON", as a syntax error is (ADR-0037).
+    """
     if not path.is_file():
         raise SystemExit(f"{path}: not a file")
     try:
-        text = read_text_file(path)
+        document = parse_json_document(read_text_file(path), path)
+    except JsonDocumentError as error:
+        prefix = f"[{error.rule}] " if error.rule else ""
+        raise SystemExit(f"{prefix}{error}") from error
     except ValueError as error:
         raise SystemExit(str(error)) from error
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError as error:
-        raise SystemExit(f"{path}: not valid JSON — {error}") from error
+    return document
 
 
 def load_json_object(path: Path) -> dict[str, Any]:
-    """Read a JSON object from disk — an SPDX document — with a readable error."""
+    """Read a JSON object from disk — an SPDX document — with a readable error.
+
+    A document with a repeated member name is refused like any other that this
+    tool cannot read unambiguously; the rule it breaks is not a record rule, so
+    the sentence cites none (ADR-0037).
+    """
     if not path.is_file():
         raise SystemExit(f"{path}: not a file")
     try:
-        text = read_text_file(path)
+        loaded = parse_json_document(read_text_file(path), path)
     except ValueError as error:
         raise SystemExit(str(error)) from error
-    try:
-        loaded = json.loads(text)
-    except json.JSONDecodeError as error:
-        raise SystemExit(f"{path}: not valid JSON — {error}") from error
     if not isinstance(loaded, dict):
         raise SystemExit(f"{path}: an SPDX document must be a JSON object")
     return loaded
