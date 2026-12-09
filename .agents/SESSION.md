@@ -1334,7 +1334,7 @@ Close the piece the previous run left green but undocumented and uncommitted: `C
 - Tool 0.19.0 → **0.20.0**; tests 358 → **372** (13 from the previous run, one from the twelve-month sweep); defined rules unchanged at **188** — the term is a definition, not a rule.
 - Suite 270 → **279** in fourteen groups (`core` 11 → 18, `state` 27 → 29); coverage `114/160` referenced, `46` exempt, `0` uncovered (114 + 46 = 160), because every rule the new vectors cite already had a vector.
 - `SCHEMA_ENFORCED` 71 → **69**: `CORE-5` and `STA-5` leave the declaration because a pattern can reject month 13 and hour 24 and cannot reject 30 February or a leap second at 12:00:60.
-- Profile grows by the `core` vectors: core 210 (94 without a bridge claim, 116 bridge-only), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 94 run and 184 skipped under `core`-and-no-bridge.
+- Profile grows by the `core` vectors: core 210 (94 without a bridge claim, 116 bridge-only), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 94 run and 184 skipped under `core`-and-no-bridge. *(Re-measured 2026-12-09 at `1b13dcb`: core 211 (95 + 116) and 95 run, 184 skipped; 94 + 184 is not 279.)*
 - No record member, example or conformance class was added or removed; all seven examples validate.
 
 ## Decisions
@@ -1352,3 +1352,40 @@ Close the piece the previous run left green but undocumented and uncommitted: `C
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - The limitations of ADR-0038: whether a leap second was announced is not decidable from the string; a subtracted leap second (second 58) leaves no structural trace; and the list of members that hold a timestamp is maintained by hand.
+
+---
+
+# SESSION — 2026-12-09 (a pointer in the specification lands on what it names)
+
+## Objective
+
+Close the piece the 2026-12-08 second run left green but undocumented and uncommitted: §5's record-structure table pointed two rows at `§6`, a section that names neither member, and eight at a document with no section, while six `§` references in `spec/00`–`07` named no document ([ADR-0039](../docs/adr/ADR-0039-a-pointer-in-the-specification-lands-on-what-it-names.md)). Re-measure every number, correct what the measurement contradicts, finish the changelog and the session documents, prove the checks bite, and commit.
+
+## Done
+
+- **The tree was read before anything was edited.** `git status` held the table's eleven rewritten cells, the six citations naming their documents, `RecordStructureTableTests` (three tests) and `SectionReferenceTests` (two tests) in `tests/test_docs.py`, and ADR-0039 as an untracked file. The suite was green at 377 both ways. Missing: the changelog, STATE, HANDOFF, SESSION, MEMORY and the commit.
+- **The measurement was re-derived from an exported tree, not inherited.** `git archive 1b13dcb` beside the working tree: the table's 2 of 11 rows at `§6` and 8 of 11 at no section reproduce; `§6` contains neither `variorum` nor `created`; the reference census reproduces exactly — 27 references, 14 local, 1 linked, 6 named, 6 bare, with `§5.6` twice, `§5.7` twice, `§4.3` and `§2.3` bare. In the working tree: 35 references, 18 local, 5 linked, 12 named, 0 bare, 0 rows at `§6`, 0 rows without a section.
+- **One sentence of the ADR was wrong, and is corrected.** It said "five of the six bare ones are also numbers this repository defines"; measured, it is four occurrences — three distinct numbers (`§5.6` twice, `§4.3`, `§2.3`), the other two being `§5.7` twice, which names no heading here. The ADR's own enumeration named three numbers, so the count could not be five. Both sentences (Context and Consequences) now say four occurrences and three distinct numbers.
+- **The bite proofs, one mutation at a time, each restored byte for byte.** `variorum`'s cell back to `§6` failed `test_every_row_names_a_section_that_mentions_its_member` with `variorum: 00-overview.md §6 never names the member`; `§5.6 and §5.7` back into the Timestamp definition failed `SectionReferenceTests` with two findings on `00-overview.md:91`; `producer`'s Required cell turned to `yes` failed the required-column test printing both lists. `sha256` of the restored overview `4899e5f3…`, identical to the copy taken before the mutations.
+- **The previous session's profile numbers were one short, and are annotated here and in HANDOFF.** The tool at `1b13dcb` prints core 211 (95 + 116) and 95 of 279 run, 184 skipped; the older entries said 210 (94 + 116) and 94 run, and 94 + 184 is not 279.
+- **Docs:** the two ADR sentences, CHANGELOG (`Added` ×2, `Fixed` ×1), STATE (the new bullet, the test bullet, 377 tests, ADRs 0001–0039), HANDOFF (the new entry, the older entry annotated, the renumbering question), this entry and MEMORY.
+
+## Numbers
+
+- Tests 372 → **377** (five new in `tests/test_docs.py`: three in `RecordStructureTableTests`, two in `SectionReferenceTests`), OK with `jsonschema` 4.26 (no skips) and OK without it (8 schema tests skip, 369 run).
+- `conform --coverage --verbose` 279/279 PASS, `114/160` rules referenced, `46` exempt, `0` uncovered (114 + 46 = 160); profile core 211 (95 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 95 of 279 run and 184 skipped under `core`-and-no-bridge.
+- No rule, vector, schema assertion, tool version, example, example digest or conformance class changed; `variorum 0.20.0 (spec 0.1)`; all seven examples validate.
+
+## Decisions
+
+- **A table cell is a pointer, and a pointer names its document and its section.** `variorum` and `created` point at §5, where `CORE-2` and `CORE-5` define them; every other row names its document as a link and the section that defines the member. Naming only the document was the form eight rows had and it makes a reader search a page; a rule identifier is not a section (ADR-0039, option 4).
+- **A `§` reference is allowed in exactly three shapes:** the file defines the number, the number sits inside a link or after `](document.md)`, or the document is named immediately before it. Anything else is the shape with no single reading, and a synthetic document pins all three allowances with the bare number as the only finding.
+- **The numbering collision is not repaired here.** Renumbering `§1.1`–`§1.3` and `§6.1`–`§6.5` would make every historical citation point somewhere else; it is a structural change the owner should weigh, recorded in HANDOFF as a question (ADR-0039, option 3 refused *here*, not decided).
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- **New owner question:** whether to renumber `§1.1`–`§1.3` and `§6.1`–`§6.5`, today defined in two documents each.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- The limitations of ADR-0039: the table test asserts that a section names the member, not that it defines it; the scan covers `spec/00`–`07` and reads a line at a time; the numbering collision stands.

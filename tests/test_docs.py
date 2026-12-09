@@ -523,5 +523,203 @@ class NormativeProseTests(unittest.TestCase):
         self.assertEqual(5, offenders[0][0], "the bare obligation is the only offender, on line 5")
 
 
+#: A numbered section heading, at any level the specification uses.
+SECTION_HEADING = re.compile(r"^(#{1,6})\s+(\d+(?:\.\d+)*)\.?\s+(.*)$")
+#: A section reference in prose, whether local or foreign.
+SECTION_REFERENCE = re.compile(r"§\s?(\d+(?:\.\d+)*)")
+#: A document named immediately before the section it is cited from.
+FOREIGN_DOCUMENT = re.compile(
+    r"(?:RFC \d+|Debian Policy|semver\.org|calver\.org|PEP \d+|C2PA|SPDX|SWHID|"
+    r"CycloneDX|PROV-[A-Z]+|W3C|ECMA-\d+|ISO/[\w-]+|IETF)\s+$"
+)
+#: The record-structure table and its rows: one per member of a record.
+MEMBER_TABLE_HEADER = "| Member | Required | Conformance class | Section |"
+MEMBER_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*(yes|no)\s*\|\s*([^|]+?)\s*\|\s*(.+?)\s*\|$")
+MEMBER_TARGET = re.compile(r"^(?:\[([^\]]+)\]\(([^)]+)\)\s*)?§(\d+(?:\.\d+)*)$")
+
+
+def section_headings(text: str) -> dict[str, int]:
+    """The line index of every numbered heading in a document, by its number."""
+    headings: dict[str, int] = {}
+    for index, line in enumerate(text.splitlines()):
+        match = SECTION_HEADING.match(line)
+        if match:
+            headings[match.group(2)] = index
+    return headings
+
+
+def section_body(text: str, number: str) -> str:
+    """A heading and the lines under it, up to the next heading of any level."""
+    lines = text.splitlines()
+    headings = section_headings(text)
+    if number not in headings:
+        raise AssertionError(f"§{number} is not a heading of this document")
+    start = headings[number]
+    body = [lines[start]]
+    for line in lines[start + 1:]:
+        if SECTION_HEADING.match(line):
+            break
+        body.append(line)
+    return "\n".join(body)
+
+
+def section_reference_offenders(text: str, headings: Collection[str]) -> list[tuple[int, str]]:
+    """§ references that are neither local, nor inside a link, nor named by their document.
+
+    A reference is read from the line it appears on, with inline code removed and
+    fenced blocks skipped. A local number is one the file defines; a linked one
+    sits inside `[…]` whose target asserts the document, or follows `](document.md)`
+    as a table cell does; a named one is preceded by the document it belongs to
+    (`RFC 3339 §5.6`, `Debian Policy §5.6.12`). Nothing else can say which
+    document a bare `§5.6` belongs to, and this repository defines a §5.6 of its
+    own.
+    """
+    offenders: list[tuple[int, str]] = []
+    fence = False
+    for number, raw in enumerate(text.splitlines(), 1):
+        if raw.strip().startswith("```"):
+            fence = not fence
+            continue
+        if fence:
+            continue
+        line = INLINE_CODE.sub("", raw)
+        for match in SECTION_REFERENCE.finditer(line):
+            reference = match.group(1)
+            if reference in headings:
+                continue
+            before = line[: match.start()]
+            if re.search(r"\[[^\]]*$", before):
+                continue
+            if re.search(r"\]\([^)]+\)\s+$", before):
+                continue
+            if FOREIGN_DOCUMENT.search(before):
+                continue
+            offenders.append((number, reference))
+    return offenders
+
+
+class SectionReferenceTests(unittest.TestCase):
+    """A `§` reference in the core specification names the document it belongs to.
+
+    Measured before
+    [ADR-0039](../docs/adr/ADR-0039-a-pointer-in-the-specification-lands-on-what-it-names.md):
+    six references in `spec/00`–`07` were bare, and five of them were also
+    sections of this repository — the Timestamp definition's `§5.6`, `§4.3` and
+    the CORE-17 rationale's `§2.3` mean sections of RFC 3339 and RFC 7493, while
+    a reader who follows them finds 05-state's "What state is not", 04-recipe's
+    "Generative" and 02-scheme's "Ordering is not Variorum's business". The sixth,
+    `§5.7`, names nothing here at all. The three allowances are local, linked and
+    named; a bare number is the shape that has no single reading.
+
+    The bridge documents are not scanned: they cite a foreign standard's section
+    under a document named once per paragraph (`C2PA §9.3`, then `§9.3`), and
+    their own `§90.N` references are `BridgeSectionReferenceTests`' subject.
+    """
+
+    def test_every_reference_is_local_linked_or_names_its_document(self) -> None:
+        seen = 0
+        failures: list[str] = []
+        for path in sorted((ROOT / "spec").glob("0*.md")):
+            with self.subTest(document=path.name):
+                text = path.read_text(encoding="utf-8")
+                seen += len(SECTION_REFERENCE.findall(text))
+                offenders = section_reference_offenders(text, set(section_headings(text)))
+                failures += [
+                    f"{path.name}:{line}: §{number} is not a section of this document and no document precedes it"
+                    for line, number in offenders
+                ]
+        self.assertGreater(seen, 20, "the scan found too few section references to be checking anything")
+        self.assertEqual([], failures, "a bare section reference has no single reading:\n" + "\n".join(failures))
+
+    def test_the_scan_reads_a_local_a_linked_a_named_and_a_bare_reference(self) -> None:
+        """The scan is the argument, so prove every allowance and that the defect is caught."""
+        text = "\n".join(
+            [
+                "## 4.1 A section",
+                "",
+                "See §4.1 for the local case.",
+                "",
+                "See [§4 of the overview](00-overview.md) for the linked section.",
+                "",
+                "See [02-scheme](02-scheme.md) §2.1 for the linked document.",
+                "",
+                "See RFC 3339 §5.6 for the named case.",
+                "",
+                "See §5.7 for the bare case.",
+            ]
+        )
+        self.assertEqual(5, len(SECTION_REFERENCE.findall(text)))
+        offenders = section_reference_offenders(text, set(section_headings(text)))
+        self.assertEqual(1, len(offenders), offenders)
+        self.assertEqual(11, offenders[0][0], "the bare reference is the only offender, on line 11")
+
+
+class RecordStructureTableTests(unittest.TestCase):
+    """The table that lists a record's members is a pointer, not prose.
+
+    Measured before
+    [ADR-0039](../docs/adr/ADR-0039-a-pointer-in-the-specification-lands-on-what-it-names.md):
+    two rows named `§6`, the section that defines the conformance classes and
+    neither `variorum` nor `created`; eight named a document with no section, so
+    a reader had to search the whole document for the member; and nothing
+    compared the table with the schema, so a member could be added to one and not
+    to the other. The table now names a document and a section for every row,
+    and this class holds the two properties that make the cell a pointer: the
+    section names its member, and the table is the schema's member list —
+    required column included.
+    """
+
+    def setUp(self) -> None:
+        self.overview = (ROOT / "spec" / "00-overview.md").read_text(encoding="utf-8")
+        self.schema = json.loads((ROOT / "schema" / "variorum.schema.json").read_text(encoding="utf-8"))
+
+    def rows(self) -> list[tuple[str, str, str, str]]:
+        lines = self.overview.splitlines()
+        if MEMBER_TABLE_HEADER not in lines:
+            self.fail("spec/00-overview.md no longer holds the record-structure table")
+        rows: list[tuple[str, str, str, str]] = []
+        for line in lines[lines.index(MEMBER_TABLE_HEADER) + 2:]:
+            match = MEMBER_ROW.match(line)
+            if match:
+                rows.append((match.group(1), match.group(2), match.group(3).strip(), match.group(4)))
+            elif rows:
+                break
+        return rows
+
+    def test_the_table_lists_exactly_the_members_the_schema_declares(self) -> None:
+        rows = self.rows()
+        self.assertEqual(11, len(rows), "the table's row count is part of what makes it the member list")
+        self.assertEqual(sorted(self.schema["properties"]), sorted(row[0] for row in rows))
+
+    def test_the_required_column_is_the_schema_required_list(self) -> None:
+        rows = self.rows()
+        self.assertEqual(
+            sorted(self.schema["required"]),
+            sorted(row[0] for row in rows if row[1] == "yes"),
+        )
+
+    def test_every_row_names_a_section_that_mentions_its_member(self) -> None:
+        failures: list[str] = []
+        for member, _required, _conformance, target in self.rows():
+            match = MEMBER_TARGET.match(target)
+            if match is None:
+                failures.append(f"{member}: {target!r} is neither '§N' nor '[document](document.md) §N'")
+                continue
+            document = match.group(2) or "00-overview.md"
+            number = match.group(3)
+            path = ROOT / "spec" / document
+            if not path.is_file():
+                failures.append(f"{member}: {document} is not a document under spec/")
+                continue
+            try:
+                body = section_body(path.read_text(encoding="utf-8"), number)
+            except AssertionError as error:
+                failures.append(f"{member}: {document}: {error}")
+                continue
+            if f"`{member}`" not in body:
+                failures.append(f"{member}: {document} §{number} never names the member")
+        self.assertEqual([], failures, "a row points at a section that does not define its member:\n" + "\n".join(failures))
+
+
 if __name__ == "__main__":
     unittest.main()

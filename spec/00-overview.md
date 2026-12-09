@@ -88,7 +88,7 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHOULD**, **SHO
 - **Witness** — an artifact that attests to the existence or content of a work at a point in time. Borrowed from textual criticism; the term is informative, not normative.
 - **Present** — a member whose key appears in its object, whatever its value. An explicit `null` is a present member carrying no value: the rules that say "when present" apply to it, and only an omitted key is silence.
 - **Digest** — `sha256:` followed by 64 lowercase hexadecimal characters.
-- **Timestamp** — an RFC 3339 date-time (RFC 3339 §5.6), which carries an explicit UTC offset, with its fields in the ranges §5.6 and §5.7 state: a month from 01 to 12, a day the month has in the Gregorian calendar, an hour from 00 to 23, a minute from 00 to 59, and a second from 00 to 59 — or 60 at the leap second, which §5.7 places at 23:59:60 UTC at the end of a month RFC 3339 Appendix D names (June or December by first preference, March or September by second), shifted by the offset. A string with the shape of a timestamp that names no instant, such as `2026-02-30T00:00:00Z`, is not a timestamp. The grammar permits a lower-case `t` and `z` (§5.6, Note), and this format does not narrow it; `-00:00` is an offset (§4.3), not the absence of one. The members that hold a timestamp are `created` (`CORE-5`), `recipe.generatedAt` (which `REC-8` requires when the tool has no snapshot) and every `state.transitions[].at` (`STA-5`); `CORE-6` requires the offset on all of them.
+- **Timestamp** — an RFC 3339 date-time (RFC 3339 §5.6), which carries an explicit UTC offset, with its fields in the ranges RFC 3339 §5.6 and RFC 3339 §5.7 state: a month from 01 to 12, a day the month has in the Gregorian calendar, an hour from 00 to 23, a minute from 00 to 59, and a second from 00 to 59 — or 60 at the leap second, which RFC 3339 §5.7 places at 23:59:60 UTC at the end of a month RFC 3339 Appendix D names (June or December by first preference, March or September by second), shifted by the offset. A string with the shape of a timestamp that names no instant, such as `2026-02-30T00:00:00Z`, is not a timestamp. The grammar permits a lower-case `t` and `z` (RFC 3339 §5.6, Note), and this format does not narrow it; `-00:00` is an offset (RFC 3339 §4.3), not the absence of one. The members that hold a timestamp are `created` (`CORE-5`), `recipe.generatedAt` (which `REC-8` requires when the tool has no snapshot) and every `state.transitions[].at` (`STA-5`); `CORE-6` requires the offset on all of them.
 
 ## 5. Record structure
 
@@ -96,23 +96,23 @@ A record is a JSON object with the following members. Unknown members MUST be ig
 
 | Member | Required | Conformance class | Section |
 |---|---|---|---|
-| `variorum` | yes | core | §6 |
-| `id` | yes | core | 01-identity |
-| `artifact` | yes | core | 01-identity |
-| `scheme` | yes | core | 02-scheme |
-| `created` | yes | core | §6 |
-| `producer` | no | core | 01-identity |
-| `lineage` | no | lineage | 03-lineage |
-| `recipe` | no | recipe | 04-recipe |
-| `state` | no | core (if present) | 05-state |
-| `attestation` | no | attestation | 06-attestation |
+| `variorum` | yes | core | §5 |
+| `id` | yes | core | [01-identity](01-identity.md) §1.2 |
+| `artifact` | yes | core | [01-identity](01-identity.md) §1.1 |
+| `scheme` | yes | core | [02-scheme](02-scheme.md) §2.1 |
+| `created` | yes | core | §5 |
+| `producer` | no | core | [01-identity](01-identity.md) §1.3 |
+| `lineage` | no | lineage | [03-lineage](03-lineage.md) §3.1 |
+| `recipe` | no | recipe | [04-recipe](04-recipe.md) §4.1 |
+| `state` | no | core (if present) | [05-state](05-state.md) §5.1 |
+| `attestation` | no | attestation | [06-attestation](06-attestation.md) §6.1 |
 | `extensions` | no | core | §7 |
 
 **CORE-1.** A record MUST be a JSON object encoded in UTF-8.
 
 **CORE-17.** A record MUST NOT contain duplicate member names, and MUST NOT contain an unpaired surrogate or a noncharacter in any member name or string value.
 
-Rationale: both shapes are JSON that two readers read differently. RFC 8259 §4 leaves the value of a repeated name to the receiver, and I-JSON forbids both duplicates and surrogate or noncharacter code points (RFC 7493 §2.1, §2.3). A record is signed as JCS (`ATT-6`), and RFC 8785 §3.1 requires the data it canonicalises to be I-JSON: a record carrying either shape has no bytes a signature could cover once and for all.
+Rationale: both shapes are JSON that two readers read differently. RFC 8259 §4 leaves the value of a repeated name to the receiver, and I-JSON forbids both: surrogate and noncharacter code points in RFC 7493 §2.1, duplicated names in RFC 7493 §2.3. A record is signed as JCS (`ATT-6`), and RFC 8785 §3.1 requires the data it canonicalises to be I-JSON: a record carrying either shape has no bytes a signature could cover once and for all.
 
 **CORE-2.** The member `variorum` MUST be present and MUST contain the record format version as `<major>.<minor>`.
 
