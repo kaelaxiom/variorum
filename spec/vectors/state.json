@@ -441,6 +441,46 @@
         }
       },
       "expect": { "valid": false, "rules": ["STA-10"] }
+    },
+    {
+      "name": "state/transition-timestamp-cannot-name-a-day-the-month-does-not-have",
+      "class": "core",
+      "description": "STA-5 requires the timestamp CORE-5 defines, so a day February does not have is refused at a transition too.",
+      "rules": ["STA-5"],
+      "patch": {
+        "state": {
+          "current": "candidate",
+          "transitions": [
+            {
+              "from": "draft",
+              "to": "candidate",
+              "actor": { "name": "cazucito" },
+              "at": "2026-02-30T00:00:00Z"
+            }
+          ]
+        }
+      },
+      "expect": { "valid": false, "rules": ["STA-5"] }
+    },
+    {
+      "name": "state/transition-timestamp-leap-second-out-of-position",
+      "class": "core",
+      "description": "A second of 60 away from 23:59:60 UTC is not a leap second, and STA-5 requires a timestamp that names an instant.",
+      "rules": ["STA-5"],
+      "patch": {
+        "state": {
+          "current": "candidate",
+          "transitions": [
+            {
+              "from": "draft",
+              "to": "candidate",
+              "actor": { "name": "cazucito" },
+              "at": "2026-06-30T12:00:60Z"
+            }
+          ]
+        }
+      },
+      "expect": { "valid": false, "rules": ["STA-5"] }
     }
   ]
 }

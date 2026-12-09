@@ -122,6 +122,62 @@
       "rules": ["CORE-10"],
       "patch": { "extensions": { "my ext": { "anything": true } } },
       "expect": { "valid": true }
+    },
+    {
+      "name": "core/created-in-lower-case-letters-accepted",
+      "class": "core",
+      "description": "RFC 3339 §5.6's Note permits a lower-case 't' and 'z', and this format does not narrow the grammar to upper case; refusing the string would reject a conforming record (CON-30).",
+      "rules": ["CORE-5"],
+      "patch": { "created": "2026-12-08t12:00:00z" },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "core/created-leap-second-accepted",
+      "class": "core",
+      "description": "§5.7 puts an inserted leap second at 23:59:60 UTC on 30 June or 31 December; 1990-12-31T23:59:60Z is one of RFC 3339 §5.8's own examples and names the instant it claims.",
+      "rules": ["CORE-5"],
+      "patch": { "created": "1990-12-31T23:59:60Z" },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "core/created-leap-second-in-the-second-preference-month-accepted",
+      "class": "core",
+      "description": "Appendix D gives the end of March and September as the second-preference opportunities for a leap second, so a validator that admitted only June and December would refuse a string the RFC permits (CON-30).",
+      "rules": ["CORE-5"],
+      "patch": { "created": "2026-03-31T23:59:60Z" },
+      "expect": { "valid": true }
+    },
+    {
+      "name": "core/created-cannot-name-month-thirteen",
+      "class": "core",
+      "description": "§5.6 gives date-month the range 01-12; a string outside it has the digit shape of a timestamp and names no instant.",
+      "rules": ["CORE-5"],
+      "patch": { "created": "2026-13-01T00:00:00Z" },
+      "expect": { "valid": false, "rules": ["CORE-5"] }
+    },
+    {
+      "name": "core/created-cannot-name-hour-twenty-four",
+      "class": "core",
+      "description": "§5.7 restricts the hour to 00-23 although ISO 8601 permits 24; midnight is written as 00:00 of the following day.",
+      "rules": ["CORE-5"],
+      "patch": { "created": "2026-12-08T24:00:00Z" },
+      "expect": { "valid": false, "rules": ["CORE-5"] }
+    },
+    {
+      "name": "core/created-cannot-name-a-day-the-month-does-not-have",
+      "class": "core",
+      "description": "§5.7's table makes the day depend on the month and the year; 2026 is not a leap year, so February has 28 days and 2026-02-30 names no date in the Gregorian calendar.",
+      "rules": ["CORE-5"],
+      "patch": { "created": "2026-02-30T00:00:00Z" },
+      "expect": { "valid": false, "rules": ["CORE-5"] }
+    },
+    {
+      "name": "core/created-leap-second-out-of-position",
+      "class": "core",
+      "description": "A second of 60 is a leap second only at the instant §5.7 and Appendix D place it; 12:00:60 UTC is not 23:59:60 at the end of a month in which a leap second can be inserted.",
+      "rules": ["CORE-5"],
+      "patch": { "created": "2026-06-30T12:00:60Z" },
+      "expect": { "valid": false, "rules": ["CORE-5"] }
     }
   ]
 }

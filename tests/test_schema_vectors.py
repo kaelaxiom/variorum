@@ -69,14 +69,17 @@ VALIDATOR = build_validator()
 #: this list only when the schema decides it completely; a rule the schema
 #: decides halfway (for example the inside of a tool that may also be an array)
 #: stays out, because declaring it would make the obligation below false.
+#: `CORE-5` and `STA-5` left it when the suite began to decide the calendar: the
+#: pattern rejects month 13 and cannot reject 30 February or a leap second out
+#: of position, which need arithmetic (ADR-0038).
 SCHEMA_ENFORCED = frozenset(
     """
-    CORE-1 CORE-2 CORE-5 CORE-6 CORE-9
+    CORE-1 CORE-2 CORE-6 CORE-9
     ID-1 ID-2 ID-5 ID-7 ID-10 ID-11
     SCH-1 SCH-2 SCH-3 SCH-4 SCH-8
     LIN-1 LIN-2 LIN-3 LIN-4
     REC-1 REC-2 REC-3 REC-4 REC-9 REC-14 REC-15 REC-24
-    STA-1 STA-2 STA-3 STA-4 STA-5 STA-6 STA-12
+    STA-1 STA-2 STA-3 STA-4 STA-6 STA-12
     ATT-1 ATT-2 ATT-3 ATT-4 ATT-5
     SEM-1 SEM-2 SEM-4
     C2P-1 C2P-2 C2P-3 C2P-4 C2P-5 C2P-6

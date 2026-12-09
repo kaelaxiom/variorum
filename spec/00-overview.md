@@ -88,6 +88,7 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHOULD**, **SHO
 - **Witness** — an artifact that attests to the existence or content of a work at a point in time. Borrowed from textual criticism; the term is informative, not normative.
 - **Present** — a member whose key appears in its object, whatever its value. An explicit `null` is a present member carrying no value: the rules that say "when present" apply to it, and only an omitted key is silence.
 - **Digest** — `sha256:` followed by 64 lowercase hexadecimal characters.
+- **Timestamp** — an RFC 3339 date-time (RFC 3339 §5.6), which carries an explicit UTC offset, with its fields in the ranges §5.6 and §5.7 state: a month from 01 to 12, a day the month has in the Gregorian calendar, an hour from 00 to 23, a minute from 00 to 59, and a second from 00 to 59 — or 60 at the leap second, which §5.7 places at 23:59:60 UTC at the end of a month RFC 3339 Appendix D names (June or December by first preference, March or September by second), shifted by the offset. A string with the shape of a timestamp that names no instant, such as `2026-02-30T00:00:00Z`, is not a timestamp. The grammar permits a lower-case `t` and `z` (§5.6, Note), and this format does not narrow it; `-00:00` is an offset (§4.3), not the absence of one. The members that hold a timestamp are `created` (`CORE-5`), `recipe.generatedAt` (which `REC-8` requires when the tool has no snapshot) and every `state.transitions[].at` (`STA-5`); `CORE-6` requires the offset on all of them.
 
 ## 5. Record structure
 
@@ -119,7 +120,7 @@ Rationale: both shapes are JSON that two readers read differently. RFC 8259 §4 
 
 **CORE-4.** A producer MUST NOT rely on unknown members being preserved by a consumer.
 
-**CORE-5.** The member `created` MUST be an RFC 3339 timestamp with an explicit UTC offset.
+**CORE-5.** The member `created` MUST be an RFC 3339 timestamp as §4 defines the term, with an explicit UTC offset.
 
 **CORE-6.** All timestamps in a record MUST carry an explicit UTC offset. Local times without offset are invalid.
 

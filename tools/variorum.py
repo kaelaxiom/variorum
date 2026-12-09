@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.19.0"
+TOOL_VERSION = "0.20.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -59,7 +59,29 @@ VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+$")
 SCHEME_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 MEDIA_TYPE_PATTERN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$")
 URI_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:[\S]+$")
-TIMESTAMP_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
+# CORE-5 / STA-5: RFC 3339 §5.6's grammar with the ranges §5.7 states. The
+# pattern decides the digit layout and the numeric ranges an ABNF comment can
+# only describe; the calendar (a day the month does not have) and the position
+# of a leap second are decided by `timestamp_problem`, because a regular
+# expression cannot count the days of February. `[Tt]`/`[Zz]`: §5.6's NOTE
+# permits the lower-case letters, and this format does not narrow them. The
+# text is asserted by the published schema, so it must stay valid in ECMA-262
+# too (`tests/test_schema.py`); `re.ASCII` keeps `\d` to [0-9], which is what
+# ECMA-262's `\d` already means.
+TIMESTAMP_PATTERN = re.compile(
+    r"^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])[Tt]"
+    r"(?:[01]\d|2[0-3]):[0-5]\d:(?:[0-5]\d|60)(?:\.\d+)?"
+    r"([Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)$",
+    re.ASCII,
+)
+
+# RFC 3339 Appendix D: "first preference is given to the opportunities at the
+# end of December and June, and second preference to those at the end of March
+# and September" — the four months in which a leap second can be inserted.
+# §5.7's "to date: June ... or December" reports the history, not the range of
+# opportunities, so a validator that admitted only those two would refuse a
+# string the RFC permits (CON-30 forbids that direction).
+LEAP_SECOND_MONTHS = frozenset({3, 6, 9, 12})
 
 RESERVED_SCHEMES = {
     "semver", "calver", "pep440", "debian", "rpm", "maven", "nuget",
@@ -415,9 +437,75 @@ def record_id_for(digest: str) -> str:
     return "urn:variorum:" + digest
 
 
+def _days_in_month(year: int, month: int) -> int:
+    """How many days ``month`` has in ``year``, Gregorian (RFC 3339 Appendix C)."""
+    if month == 2:
+        leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+        return 29 if leap else 28
+    return 30 if month in (4, 6, 9, 11) else 31
+
+
+def _shift_date(year: int, month: int, day: int, delta: int) -> tuple[int, int, int]:
+    """Move a valid date by -1, 0 or +1 days; the offsets are smaller than that."""
+    day += delta
+    if day < 1:
+        month -= 1
+        if month < 1:
+            month, year = 12, year - 1
+        day = _days_in_month(year, month)
+    elif day > _days_in_month(year, month):
+        day, month = 1, month + 1
+        if month > 12:
+            month, year = 1, year + 1
+    return year, month, day
+
+
+def _offset_minutes(offset: str) -> int:
+    """Minutes east of UTC that an RFC 3339 offset names."""
+    if offset in ("Z", "z"):
+        return 0
+    sign = 1 if offset[0] == "+" else -1
+    return sign * (int(offset[1:3]) * 60 + int(offset[4:6]))
+
+
+def timestamp_problem(value: Any) -> str | None:
+    """Why ``value`` is not a timestamp as §4 defines the term, or None when it is.
+
+    ``TIMESTAMP_PATTERN`` decides the layout and the numeric ranges §5.6 and
+    §5.7 state. Two properties need a calendar rather than a regular
+    expression: the month must have the day the string names, and a second of
+    60 is a leap second only at 23:59:60 UTC at the end of a month RFC 3339
+    Appendix D names — June or December by first preference, March or
+    September by second. §5.7 shifts that instant by the offset, so
+    ``1990-12-31T15:59:60-08:00`` is the 1990 leap second and
+    ``2026-12-31T23:59:60+01:00`` names no instant at all. ``-00:00`` is an
+    offset (§4.3's unknown-local-offset convention), not the absence of one,
+    which is why the pattern accepts it.
+    """
+    if not isinstance(value, str):
+        return "not a string"
+    match = TIMESTAMP_PATTERN.match(value)
+    if not match:
+        return "not an RFC 3339 date-time (the digits, a range of §5.6–§5.7 or the offset do not match)"
+    year, month, day = int(value[0:4]), int(value[5:7]), int(value[8:10])
+    hour, minute, second = int(value[11:13]), int(value[14:16]), int(value[17:19])
+    if day > _days_in_month(year, month):
+        return f"{value[:10]} is not a day that month has in the Gregorian calendar"
+    if second == 60:
+        days, remainder = divmod(hour * 60 + minute - _offset_minutes(match.group(1)), 24 * 60)
+        if remainder != 23 * 60 + 59:
+            return "a second of 60 is a leap second only at 23:59:60 UTC"
+        utc_year, utc_month, utc_day = _shift_date(year, month, day, days)
+        if utc_year < 0:
+            return "the shifted instant falls before the year 0000 the profile covers (RFC 3339 §1)"
+        if utc_month not in LEAP_SECOND_MONTHS or utc_day != _days_in_month(utc_year, utc_month):
+            return "a leap second falls at the end of March, June, September or December (RFC 3339 §5.7, Appendix D)"
+    return None
+
+
 def is_timestamp(value: Any) -> bool:
-    """True when the value is an RFC 3339 timestamp carrying an explicit offset."""
-    return isinstance(value, str) and bool(TIMESTAMP_PATTERN.match(value))
+    """True when the value is a timestamp as §4 defines the term."""
+    return timestamp_problem(value) is None
 
 
 def in_vocabulary(value: Any, vocabulary: Collection[str]) -> TypeGuard[str]:
@@ -452,8 +540,8 @@ def validate_core(record: dict[str, Any], report: Report) -> None:
         report.add("CORE-2", "'variorum' must be present and formatted <major>.<minor>")
 
     created = record.get("created")
-    if not is_timestamp(created):
-        report.add("CORE-5", "'created' must be an RFC 3339 timestamp with an explicit offset")
+    if (problem := timestamp_problem(created)) is not None:
+        report.add("CORE-5", f"'created' must be an RFC 3339 timestamp with an explicit offset: {problem}")
 
 
 def validate_identity(record: dict[str, Any], report: Report, artifact: Path | None) -> None:
@@ -742,9 +830,8 @@ def validate_recipe_body(recipe: dict[str, Any], report: Report, path: str) -> N
                 f"'{path}.parameters.normalization' should state how two executions of a content-deterministic recipe are compared",
             )
 
-    generated_at = recipe.get("generatedAt")
-    if "generatedAt" in recipe and not is_timestamp(generated_at):
-        report.add("CORE-6", f"'{path}.generatedAt' must be an RFC 3339 timestamp with an explicit offset")
+    if "generatedAt" in recipe and (problem := timestamp_problem(recipe["generatedAt"])) is not None:
+        report.add("CORE-6", f"'{path}.generatedAt' must be an RFC 3339 timestamp with an explicit offset: {problem}")
 
 
 def validate_state(record: dict[str, Any], report: Report) -> None:
@@ -777,8 +864,8 @@ def validate_state(record: dict[str, Any], report: Report) -> None:
         for member in ("from", "to", "actor", "at"):
             if member not in transition:
                 report.add("STA-4", f"transitions[{index}] is missing '{member}'")
-        if not is_timestamp(transition.get("at")):
-            report.add("STA-5", f"transitions[{index}].at must be an RFC 3339 timestamp with offset")
+        if (problem := timestamp_problem(transition.get("at"))) is not None:
+            report.add("STA-5", f"transitions[{index}].at must be an RFC 3339 timestamp with offset: {problem}")
         if isinstance(transition.get("actor"), dict):
             validate_actor(transition["actor"], report, f"transitions[{index}].actor", shape_rule="STA-6")
         elif "actor" in transition:

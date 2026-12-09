@@ -69,8 +69,8 @@
     "created": {
       "type": "string",
       "format": "date-time",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
-      "description": "CORE-5: an RFC 3339 timestamp with an explicit UTC offset. The pattern is the assertion, not `format`: in JSON Schema 2020-12 `format` is an annotation unless a dialect requires the Format-Assertion vocabulary, and this schema's dialect does not, so a conformant validator is free to ignore it."
+      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])[Tt](?:[01]\\d|2[0-3]):[0-5]\\d:(?:[0-5]\\d|60)(?:\\.\\d+)?([Zz]|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
+      "description": "CORE-5: an RFC 3339 timestamp with an explicit UTC offset. The pattern is the assertion, not `format`: in JSON Schema 2020-12 `format` is an annotation unless a dialect requires the Format-Assertion vocabulary, and this schema's dialect does not, so a conformant validator is free to ignore it. The pattern decides the grammar's digit layout, its numeric ranges (§5.6) and the lower-case `t`/`z` its Note permits; whether the month has the day the string names, and where a leap second may fall (§5.7), need a calendar and are decided by an implementation — so this pattern is not the whole of CORE-5, and the rule is not declared as decided completely by the schema."
     },
     "producer": { "$ref": "#/$defs/actor" },
     "lineage": {
@@ -178,7 +178,7 @@
         "generatedAt": {
           "type": "string",
           "format": "date-time",
-          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+          "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])[Tt](?:[01]\\d|2[0-3]):[0-5]\\d:(?:[0-5]\\d|60)(?:\\.\\d+)?([Zz]|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
           "description": "CORE-6: the same explicit-offset timestamp as `created`, asserted by the pattern rather than by `format`."
         }
       },
@@ -244,7 +244,7 @@
               "at": {
                 "type": "string",
                 "format": "date-time",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])[Tt](?:[01]\\d|2[0-3]):[0-5]\\d:(?:[0-5]\\d|60)(?:\\.\\d+)?([Zz]|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
                 "description": "CORE-6/STA-5: an explicit-offset timestamp, asserted by the pattern (see `created`)."
               },
               "reason": {

@@ -1311,3 +1311,44 @@ Close the piece the 2026-12-07 run left green but undocumented and uncommitted: 
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - The limitations of ADR-0037, stated rather than hidden: the check runs on the decoded text, so non-UTF-8 bytes are refused earlier by `read_text_file` with a different sentence and a UTF-16 document is not read at all; and a consumer whose parser resolves repetitions itself cannot apply `CORE-17`, which is why its ground is `producer`.
+
+---
+
+# SESSION — 2026-12-08 (a timestamp names an instant, and the validator reads the calendar)
+
+## Objective
+
+Close the piece the previous run left green but undocumented and uncommitted: `CORE-5`, `CORE-6` and `STA-5` imported "an RFC 3339 timestamp" and both renderings tested the spelling, so six strings that name no instant were accepted and a lower-case form the RFC permits was refused ([ADR-0038](../docs/adr/ADR-0038-a-timestamp-names-an-instant-and-the-validator-reads-the-calendar.md)). Re-measure every number, finish the ADR, the changelog and the session documents, prove the checks bite, and commit.
+
+## Done
+
+- **The tree was read before anything was edited.** `git status` held `TIMESTAMP_PATTERN` with the §5.6/§5.7 ranges and `[Tt]`/`[Zz]`, `_days_in_month`/`_shift_date`/`_offset_minutes`/`timestamp_problem`, the three record checks routed through it, `TOOL_VERSION` 0.20.0, the **Timestamp** definition in §4, `CORE-5`/`STA-5` citing it, the schema's three patterns, eight vectors, `SCHEMA_ENFORCED` 71 → 69 and `tests/test_timestamps.py` (thirteen tests). The suite was green at 371 both ways. Missing: ADR-0038, the changelog, STATE, HANDOFF, SESSION, MEMORY, the bite proof and the commit.
+- **The measurement was re-derived from an exported tree and through the CLI, not inherited.** `git archive 30d8f21` beside the working tree, over a record whose `created` carried each value: at `HEAD`, `2026-13-45T99:99:99Z`, `2026-00-00T00:00:00Z`, `2026-02-30T00:00:00Z`, `2026-12-08T24:00:00Z`, `2026-12-08T12:00:00+24:00` and `2026-06-30T12:00:60Z` each printed `OK` and exited `0`, and `2026-12-08t12:00:00z` exited `1` with `[CORE-5]`; in the working tree the six exit `1` with the rule and a sentence naming the field, and the lower-case form prints `OK`. `2026-12-08T12:00:00-00:00` and `1990-12-31T15:59:60-08:00` are accepted by both, which is the control.
+- **A second over-strictness was found before the merge, by reading the RFC against the implementation.** The first draft of the calendar admitted a leap second only in June and December, taking §5.7's "to date: June ... or December" for the range of opportunities; RFC 3339 Appendix D names four — December and June by first preference, March and September by second. `2026-03-31T23:59:60Z` and `2026-09-30T23:59:60Z` were refused, which is the direction `CON-30` forbids. `LEAP_SECOND_MONTHS = frozenset({3, 6, 9, 12})`, a shift that lands before year 0000 is refused, a vector accepts the March opportunity, and a test measures the twelve months instead of restating the set.
+- **The bite proofs, three mutations, each restored byte for byte.** `LEAP_SECOND_MONTHS` back to `{6, 12}` failed five subtests naming `2026-03-31T23:59:60Z`, `2026-09-30T23:59:60Z`, the offset-shifted March instant, the March vector and the twelve-month sweep; `[Tt]`/`[Zz]` removed from the pattern failed eleven (the lowercase test three times, the vector, both conform runs, the schema comparison and the profile tests); the day-of-month branch removed failed nineteen (the February cases, the three record members and the CLI sentence). `sha256` of the restored tool `9aba2480…`, identical to the scratch copy; the suite green again at 372.
+- **RFC 3339 was read, not cited from memory.** §5.6's ABNF and its Note on lower case and on a space separator, §5.7's table and its leap-second paragraph, §5.8's five examples, §4.3's `-00:00`, Appendix C's leap-year rule and Appendix D's four months. The `datetime.fromisoformat` measurement (accepts a space, refuses lower case and year 0000) is in the ADR's option 3.
+- **Docs:** ADR-0038, CHANGELOG (two `Added`, three `Changed`, one `Fixed`), STATE (the new bullet, the test bullet, tool 0.20.0, 372 tests, 279 vectors, ADRs 0001–0038), HANDOFF, this entry and MEMORY.
+
+## Numbers
+
+- Tool 0.19.0 → **0.20.0**; tests 358 → **372** (13 from the previous run, one from the twelve-month sweep); defined rules unchanged at **188** — the term is a definition, not a rule.
+- Suite 270 → **279** in fourteen groups (`core` 11 → 18, `state` 27 → 29); coverage `114/160` referenced, `46` exempt, `0` uncovered (114 + 46 = 160), because every rule the new vectors cite already had a vector.
+- `SCHEMA_ENFORCED` 71 → **69**: `CORE-5` and `STA-5` leave the declaration because a pattern can reject month 13 and hour 24 and cannot reject 30 February or a leap second at 12:00:60.
+- Profile grows by the `core` vectors: core 210 (94 without a bridge claim, 116 bridge-only), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18; 94 run and 184 skipped under `core`-and-no-bridge.
+- No record member, example or conformance class was added or removed; all seven examples validate.
+
+## Decisions
+
+- **A definition, not a rule.** §4's **Timestamp** defines the term the rules import; no identifier, like **Present**, so the denominator does not move. `CORE-5`/`STA-5` cite it (ADR-0038).
+- **The pattern decides the grammar's ranges, the tool decides the calendar.** A regular expression cannot count February's days or place a leap second; `timestamp_problem` does both, and the schema's description says which half it decides.
+- **Lower case is not narrowed.** RFC 3339 §5.6's Note permits it, says generators SHOULD use upper case, and lets a specification narrow it; this one does not, because narrowing buys nothing and would refuse a string the RFC defines.
+- **`-00:00` is an offset**, per §4.3's unknown-local-offset convention; refusing it would conflate it with the absence of an offset, which `CORE-6` forbids.
+- **A space separator is refused.** §5.6's second Note is addressed to a protocol that defines its own syntax; Variorum's rules say "RFC 3339 date-time", and the ABNF spells it with `T`.
+- **Appendix D's four months, not §5.7's history.** A leap second is checked where one can be inserted, not against the IERS table, because a table would make the tool's answer depend on its build date; §5.7 makes generating an unannounced one a producer obligation.
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- The limitations of ADR-0038: whether a leap second was announced is not decidable from the string; a subtracted leap second (second 58) leaves no structural trace; and the list of members that hold a timestamp is maintained by hand.

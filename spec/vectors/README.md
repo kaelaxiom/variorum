@@ -12,12 +12,12 @@ python3 tools/variorum.py conform --coverage
 
 | File | Group | Rules | Vectors |
 |---|---|---|---|
-| `core.json` | record shape, version, timestamps, extensions | CORE-1…CORE-10 | 11 |
+| `core.json` | record shape, version, timestamps, extensions | CORE-1…CORE-10 | 18 |
 | `identity.json` | digest, identifier, producer | ID-1…ID-12 | 19 |
 | `scheme.json` | scheme name, version, authority, sequence | SCH-1…SCH-10 | 17 |
 | `lineage.json` | parents, relations, acyclicity | LIN-1…LIN-8 | 13 |
 | `recipe.json` | manual, build, generative, hybrid | REC-1…REC-19, REC-22…REC-24 | 42 |
-| `state.json` | lifecycle values and transitions | STA-1…STA-12 | 27 |
+| `state.json` | lifecycle values and transitions | STA-1…STA-12 | 29 |
 | `attestation.json` | signature shape, canonical bytes | ATT-1…ATT-7 | 11 |
 | `conformance.json` | the declaration itself | CON-5, CON-6, CORE-7 | 8 |
 | `semver.json` | the SemVer bridge, opt-in per record | SEM-1…SEM-5, SEM-7 | 20 |

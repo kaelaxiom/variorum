@@ -26,7 +26,7 @@ The lifecycle of an artifact, and who decided what.
 
 **STA-4.** Each transition MUST be an object with `from`, `to`, `actor` and `at`.
 
-**STA-5.** `at` MUST be an RFC 3339 timestamp with an explicit UTC offset.
+**STA-5.** `at` MUST be an RFC 3339 timestamp as [§4 of the overview](00-overview.md#4-terminology) defines the term, with an explicit UTC offset.
 
 **STA-6.** `actor` MUST identify the decision-maker, using the same shape as `producer` (`name`, and optionally `kind` and `software`).
 
