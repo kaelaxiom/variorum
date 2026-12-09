@@ -466,6 +466,12 @@ class NormativeProseTests(unittest.TestCase):
     restatements are this repository's and carry identifiers, while a foreign
     obligation is *reported* in the reporting voice — or copied verbatim into a
     blockquote, which the scan reads as a quotation rather than as a claim.
+
+    `spec/07-conformance.md` is scanned with `00`–`06`. It was outside the scan
+    from ADR-0029 until this extension, and measured when the range grew it held
+    29 normative sentences and no offender: the conformance contract has always
+    been written in rule paragraphs and citations, which is exactly why nothing
+    had noticed that no check read it.
     """
 
     def scan(self, paths: list[Path]) -> tuple[int, list[str]]:
@@ -479,7 +485,7 @@ class NormativeProseTests(unittest.TestCase):
         return seen, failures
 
     def test_every_normative_sentence_in_the_core_sections_is_a_rule_or_cites_one(self) -> None:
-        paths = [next((ROOT / "spec").glob(f"{number:02d}-*.md")) for number in range(0, 7)]
+        paths = [next((ROOT / "spec").glob(f"{number:02d}-*.md")) for number in range(0, 8)]
         seen, failures = self.scan(paths)
         self.assertGreater(seen, 100, "the scan found too few normative sentences to be checking anything")
         self.assertEqual(
