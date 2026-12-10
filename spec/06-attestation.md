@@ -28,6 +28,8 @@ Binding a record to its producer with a signature.
 
 **ATT-7.** No other transformation is permitted: no key ordering, no whitespace normalisation, no numeric reformatting beyond what JCS specifies.
 
+A number the canonical form cannot write leaves no bytes for `ATT-6` to cover. RFC 8785 §3.1 requires the data it canonicalises to be expressible in I-JSON; RFC 7493 §2.2 recommends that a number stay within an IEEE 754 double, and RFC 8785 §3.2.2.3 requires a canonicaliser to stop on `NaN` and `Infinity` rather than write one. A token such as `1e400`, and an integer beyond the double's range, name a value no double holds, so a record carrying `attestation` beside one cannot conform (`ATT-6`). The number alone is not a defect: RFC 7493 §2.2 states a recommendation, `CON-8` forbids rejecting a record on a recommendation alone, and a `core` record may carry the number — what cannot exist is the attestation beside it.
+
 Rationale: signing the record-minus-attestation makes the signature self-contained and order-independent. Signing the artifact instead would say nothing about the claims; signing the whole record including a placeholder attestation would create a chicken-and-egg problem with no benefit.
 
 ## 6.4 Verification procedure

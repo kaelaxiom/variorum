@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.20.0"
+TOOL_VERSION = "0.21.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -922,6 +922,14 @@ def validate_attestation(record: dict[str, Any], report: Report) -> None:
     if isinstance(attestation, list) and not entries:
         report.add("ATT-1", "'attestation' must not be an empty array")
         return
+    # ATT-6 signs the JCS form of the record. A number the canonical form
+    # cannot write leaves no bytes to sign, so an attestation beside one cannot
+    # hold however it was produced (ADR-0040). The number alone is not the
+    # defect: RFC 7493 §2.2 states the range as a recommendation, and CON-8
+    # forbids rejecting a record for that reason alone.
+    problem = canonical_form_problem(record)
+    if problem is not None:
+        report.add("ATT-6", f"the record carries 'attestation' but {problem}")
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict):
             report.add("ATT-1", f"attestation[{index}] must be an object")
@@ -1942,14 +1950,82 @@ def _jcs(value: Any) -> str:
     raise ValueError(f"{type(value).__name__} is not a JSON value")
 
 
+def unrepresentable_number(value: Any, path: str = "") -> str | None:
+    """The path of the first number JCS cannot write, or None.
+
+    A JSON number token can name a value no IEEE 754 double holds: ``1e400``
+    parses to infinity, and an integer longer than the double's range
+    overflows ``float``. RFC 8785 §3.1 requires the data JCS serialises to
+    hold only numbers expressible as doubles, and §3.2.2.3 refuses a
+    non-finite value, so a record carrying one has no canonical bytes — and
+    `ATT-6` signs exactly those bytes. `None` is returned both for a value
+    that is not a number and for a number the canonical form can write,
+    including one that only loses precision: JCS defines that double, while
+    an overflow has no value to serialise.
+
+    The path is dotted for members and indexed for arrays (`extensions.x`,
+    `recipe.parameters[0]`), so a report can name the number that has no
+    canonical form.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float):
+        if value != value or value in (float("inf"), float("-inf")):
+            return path or "the record"
+        return None
+    if isinstance(value, int):
+        try:
+            float(value)
+        except OverflowError:
+            return path or "the record"
+        return None
+    if isinstance(value, dict):
+        for name, item in value.items():
+            found = unrepresentable_number(item, f"{path}.{name}" if path else str(name))
+            if found is not None:
+                return found
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            found = unrepresentable_number(item, f"{path}[{index}]")
+            if found is not None:
+                return found
+    return None
+
+
+def canonical_form_problem(record: Any) -> str | None:
+    """Why the record has no JCS bytes for a signature to cover (`ATT-6`), or None.
+
+    `ATT-6` removes the whole ``attestation`` member before signing, so a
+    number inside it cannot make the signed bytes disappear and is not this
+    function's subject.
+    """
+    payload = record
+    if isinstance(record, dict):
+        payload = {key: value for key, value in record.items() if key != "attestation"}
+    path = unrepresentable_number(payload)
+    if path is None:
+        return None
+    return (
+        f"the number at {path} is not expressible as an IEEE 754 double, so there are no "
+        f"JCS bytes for a signature to cover (RFC 8785 §3.1)"
+    )
+
+
 def canonicalise(record: dict[str, Any]) -> bytes:
     """Return the bytes a signature covers (ATT-6, ATT-7).
 
     JCS (RFC 8785) of the record with ``attestation`` removed. Removing the
     whole member, rather than emptying it, is what lets a second signature be
     added beside the first without invalidating it (§6.5).
+
+    A number the canonical form cannot write is refused before the serialiser
+    runs, naming the member, because ``_jcs_number`` sees a value but not the
+    path a reader can act on (ADR-0040).
     """
     payload = {key: value for key, value in record.items() if key != "attestation"}
+    problem = canonical_form_problem(record)
+    if problem is not None:
+        raise ValueError(problem)
     try:
         return _jcs(payload).encode("utf-8")
     except UnicodeEncodeError as error:
@@ -2225,6 +2301,14 @@ def verify_attestation(record: dict[str, Any], keys: Iterable[VerificationKey]) 
     if attestation is None:
         return report
 
+    problem = canonical_form_problem(record)
+    if problem is not None:
+        # No JCS bytes exist, so there is nothing a signature could have
+        # covered; the answer is a failure, never a skip (ATT-8) and never a
+        # traceback out of the serialiser (ADR-0040).
+        report.add("ATT-6", problem)
+        return report
+
     entries = attestation if isinstance(attestation, list) else [attestation]
     payload = canonicalise(record)
     supplied = list(keys)
@@ -2461,6 +2545,13 @@ def load_vectors(directory: Path) -> tuple[list[Vector], list[Issue]]:
                     continue
                 if not isinstance(expect.get("jcs"), str):
                     suite_errors.append(Issue("CON-21", f"{name}: a jcs vector needs 'expect.jcs' as a string"))
+                    continue
+                problem = canonical_form_problem(entry["record"])
+                if problem is not None:
+                    # A jcs vector pins the exact bytes ATT-6 signs. A record
+                    # with no canonical form has no bytes to compare, so the
+                    # vector is malformed rather than failing (CON-21, CON-23).
+                    suite_errors.append(Issue("CON-21", f"{name}: a jcs vector's record has no canonical form — {problem}"))
                     continue
                 vector.record = entry["record"]
             else:
@@ -3255,7 +3346,11 @@ def command_sign(arguments: argparse.Namespace) -> int:
     try:
         signature = ed25519_sign(key.seed, canonicalise(record))
     except ValueError as error:
-        print(error, file=sys.stderr)
+        # The record is not refused: it may be conformant, and a `core` record
+        # with a number JCS cannot write is (CON-8). What cannot exist is the
+        # attestation, so the answer is the refusal exit `2` and nothing is
+        # written (ADR-0040).
+        print(f"{path}: {error}", file=sys.stderr)
         return 2
 
     entry: dict[str, Any] = {

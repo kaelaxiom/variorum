@@ -1392,3 +1392,39 @@ Close the piece the 2026-12-08 second run left green but undocumented and uncomm
 - The four 0.2 questions in ADR-0025, unchanged; the `1.0` integer question among them.
 - One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
 - The limitations of ADR-0039: the table test asserts that a section names the member, not that it defines it; the scan covers `spec/00`–`07` and reads a line at a time; the numbering collision stands.
+
+---
+
+# SESSION — 2026-12-09 (second run: a number the canonical form cannot write leaves no bytes to sign)
+
+## Objective
+
+Close the piece the first run of 2026-12-09 left green but undocumented and uncommitted: a record declaring `attestation` and carrying a number JCS cannot write (`1e400`, a 400-digit integer) printed `OK` under `validate`, ended `verify` in a traceback, made `sign` refuse in a sentence that named no file, and made `conform` traceback over a `jcs` vector ([ADR-0040](../docs/adr/ADR-0040-a-number-the-canonical-form-cannot-write-leaves-no-bytes-to-sign.md)). Re-measure every number from an exported tree and through the CLI, write the ADR and the §6.3 paragraph, finish the changelog and the session documents, prove the guards bite, and commit.
+
+## Done
+
+- **The tree was read before anything was edited.** `git status` held the four tool changes (`unrepresentable_number`, `canonical_form_problem`, the `ATT-6` report in `validate_attestation`, the guards in `canonicalise`, `verify_attestation` and `load_vectors`), `TOOL_VERSION` 0.21.0, `UnwritableNumberTests` (seven tests) plus one `SignCommandTests` case and two `VerifyCommandTests` cases, the `jcs` suite case in `tests/test_vectors.py`, and an untracked `head-tree/` export of `776475c`. The suite was green at 388 both ways. Missing: ADR-0040, the §6.3 paragraph, the changelog, STATE, HANDOFF, SESSION, MEMORY and the commit.
+- **The measurement was re-derived from the export and through the CLI, not inherited.** `head-tree/tools/variorum.py` is byte-identical to `git show 776475c:tools/variorum.py` (`9aba2480…`). The record is `examples/du-vortoj-mark/df678b70810c.variorum.json` with `extensions["variorum:conformance"] = ["core","attestation"]`, signed by the tool, and `extensions["probe:x"]` written as the token `1e400`; four shapes through both trees: `validate` `OK`/exit `0` at `776475c` vs `[ATT-6]`/exit `1` naming `extensions.probe:x`; `verify` `ValueError: NaN and Infinity … (RFC 8785 §3.2.2.3)`/exit `1` vs `[ATT-6]`/exit `1` with no `verified` line, the control without the token verifying both trees; `sign` over a `core` record carrying the token printing the pathless sentence/exit `2` vs `<path>: the number at extensions.probe:x …`/exit `2` with `sha256` unchanged; `conform` over a one-vector suite `ValueError`/exit `1` vs `[CON-21] … a jcs vector's record has no canonical form`/exit `2`.
+- **The bite proofs were run one guard at a time, each restored byte for byte (`e724a422…`).** `validate_attestation`'s guard removed: 1 failure (`test_a_record_that_claims_attestation_cannot`). `canonicalise`'s removed: 6 failures (inf, -inf, nan subcases, the 400-digit integer, the indexed path, and the `sign` command test). `verify_attestation`'s removed: 1 error (`test_verify_attestation_answers_rather_than_raising`) — the CLI test still passes because `command_verify` returns on `validate_record`'s errors first, which is the reason the ADR describes that guard as the function's own answer. `load_vectors`' removed: 1 error (the `jcs` suite case).
+- **The RFCs were opened before the citations were written.** RFC 8785 §3.1: the data to be canonicalised **MUST** be adapted for I-JSON, and "JSON number data MUST be expressible as IEEE 754 double-precision values"; §3.2.2.3: "occurrences of NaN or Infinity MUST cause a compliant JCS implementation to terminate with an appropriate error". RFC 7493 §2.2 states the range as **SHOULD NOT**, with `1E400` as its own example. That difference is the whole design: JCS makes the number impossible for the bytes, I-JSON alone does not make it illegal for the record — so the finding is `ATT-6`'s and `CON-8` protects the `core` record that carries the number without an attestation.
+- **Docs:** ADR-0040 (four options, the two routes by which the shapes arrive, why `CON-8` forbids a record-level rule, why `ATT-16` would restate `ATT-6`, four bite proofs, the limitations), §6.3's paragraph (cites RFC 8785 §3.1/§3.2.2.3, RFC 7493 §2.2, `ATT-6` and `CON-8`; no rule identifier, denominator stays 160), CHANGELOG (`Added` ×2, `Changed` ×1, `Fixed` ×1), STATE (the new bullet, the test bullet, 388 tests, ADRs 0001–0040, tool 0.21.0), HANDOFF, this entry and MEMORY.
+
+## Numbers
+
+- Tests 377 → **388** (eleven new: seven in `UnwritableNumberTests`, one in `SignCommandTests`, two in `VerifyCommandTests`, one in `tests/test_vectors.py`), OK with `jsonschema` 4.26 (no skips) and OK without it (8 schema tests skip, 380 run).
+- `conform --coverage --verbose` 279/279 PASS, `114/160` rules referenced, `46` exempt, `0` uncovered (114 + 46 = 160); profile core 211 (95 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 95 of 279 run and 184 skipped under `core`-and-no-bridge.
+- Tool 0.20.0 → **0.21.0**; rule definitions unchanged at **188** — the paragraph in §6.3 cites `ATT-6`, it does not define a rule.
+- No vector, schema assertion, example, example digest or conformance class changed; all seven examples validate; `variorum 0.21.0 (spec 0.1)`.
+
+## Decisions
+
+- **The finding is `ATT-6`'s, not a new rule's.** `ATT-6` requires the signature over the JCS serialisation; a record for which none exists cannot satisfy it. A new `CORE` rule would reject a number RFC 7493 §2.2 only recommends (breaking `CON-8`), and a new `ATT-16` would restate `ATT-6` and move the coverage denominator (ADR-0040, options 2 and 3).
+- **The validator rejects the record, the primitive refuses the bytes, the signer refuses the file, the runner refuses the vector.** Four places produce or read the bytes, and each has its own contract already: `validate` reports a rule, `canonicalise` raises with the path, `sign` exits `2` writing nothing, `conform` treats a `jcs` vector with no canonical bytes as a malformed suite (`CON-21`).
+- **`core` keeps the number.** A record with no `attestation` may carry `1e400` and conforms; the control is pinned by a test, so the next session cannot "fix" the over-strict direction into existence.
+- **The refusal names the member.** `_jcs_number` sees a value and not a path; `unrepresentable_number` walks the record minus `attestation` and returns `extensions.probe:x` or `extensions.x[1].y`, which is the fact a person repairing the file can act on (ADR-0032's discipline applied to the serialiser).
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
+- The limitations of ADR-0040: only the first unwritable number is named; the check covers numbers and not every disagreement between JCS implementations; a big-decimal consumer holds a value no JCS bytes exist for either; `2**53 + 1` is canonical by design.

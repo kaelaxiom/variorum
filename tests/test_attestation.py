@@ -171,6 +171,20 @@ def run(handler, **arguments) -> tuple[int, str, str]:
     return status, output.getvalue(), errors.getvalue()
 
 
+def write_with_number_token(path: Path, record: dict, token: str) -> None:
+    """Write a record whose ``extensions.probe`` holds ``token`` as a JSON number.
+
+    `json.dumps` prints a float it cannot represent as ``Infinity``, a token
+    the parser refuses; a file that a parser reads as a non-finite number has
+    to carry the number token itself (``1e400``), which only a textual write
+    can produce.
+    """
+    record = copy.deepcopy(record)
+    record["extensions"] = {"probe": "__number__"}
+    text = json.dumps(record, indent=2).replace('"__number__"', token)
+    path.write_text(text, encoding="utf-8")
+
+
 class JcsNumberTests(unittest.TestCase):
     """RFC 8785 §3.2.2.3: the number serialisation, sample by sample."""
 
@@ -240,6 +254,59 @@ class JcsSerialisationTests(unittest.TestCase):
         document = json.loads((ROOT / "spec" / "vectors" / "attestation.json").read_text(encoding="utf-8"))
         vector = next(item for item in document["vectors"] if item.get("kind") == "jcs")
         self.assertEqual(vector["expect"]["jcs"], variorum.canonicalise(vector["record"]).decode("utf-8"))
+
+
+class UnwritableNumberTests(unittest.TestCase):
+    """A number JCS cannot write leaves no bytes for `ATT-6` to cover (ADR-0040)."""
+
+    def test_a_non_finite_value_has_no_canonical_form(self) -> None:
+        for value in (float("inf"), float("-inf"), float("nan")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError) as caught:
+                    variorum.canonicalise(record_with(extensions={"x": value}))
+                self.assertIn("extensions.x", str(caught.exception))
+                self.assertIn("IEEE 754", str(caught.exception))
+
+    def test_an_integer_above_the_double_range_has_no_canonical_form(self) -> None:
+        record = record_with(extensions={"x": int("9" * 400)})
+        with self.assertRaises(ValueError) as caught:
+            variorum.canonicalise(record)
+        self.assertIn("extensions.x", str(caught.exception))
+
+    def test_the_edges_of_the_double_range_are_written(self) -> None:
+        # The control: overflow is refused, while the largest double, a
+        # fraction and an integer that only loses precision are canonical.
+        for value in (1.7976931348623157e308, -1.7976931348623157e308, 0.1, 2**53 + 1):
+            with self.subTest(value=value):
+                self.assertIn(b'"x":', variorum.canonicalise(record_with(extensions={"x": value})))
+
+    def test_the_path_names_the_member_and_the_index(self) -> None:
+        record = record_with(extensions={"x": [0, {"y": float("inf")}]})
+        with self.assertRaises(ValueError) as caught:
+            variorum.canonicalise(record)
+        self.assertIn("extensions.x[1].y", str(caught.exception))
+
+    def test_a_number_inside_the_attestation_is_not_the_signed_bytes(self) -> None:
+        # ATT-6 removes the member before signing, so a number inside it
+        # cannot make the canonical bytes disappear.
+        signed = record_with(attestation={"algorithm": "ed25519", "signature": "AA", "keyid": "__number__"})
+        signed["attestation"]["keyid"] = float("inf")
+        self.assertEqual(variorum.canonicalise(BASE_RECORD), variorum.canonicalise(signed))
+
+    def test_a_core_record_may_carry_one(self) -> None:
+        # RFC 7493 §2.2 states the range as a recommendation, and CON-8 forbids
+        # rejecting a record on a recommendation alone: the number is not the
+        # defect, the attestation over bytes that do not exist is.
+        record = record_with(extensions={"x": float("inf")})
+        report = variorum.validate_record(record)
+        self.assertTrue(report.ok, [str(issue) for issue in report.errors])
+
+    def test_a_record_that_claims_attestation_cannot(self) -> None:
+        record = record_with(extensions={"x": float("inf")})
+        record["attestation"] = {"algorithm": "ed25519", "signature": "A" * 86}
+        report = variorum.validate_record(record)
+        self.assertEqual(["ATT-6"], [issue.rule for issue in report.errors])
+        self.assertIn("extensions.x", str(report.errors[0]))
 
 
 class Ed25519Tests(unittest.TestCase):
@@ -522,6 +589,19 @@ class SignCommandTests(unittest.TestCase):
         self.assertIn("refusing to sign", errors)
         self.assertEqual(before, self.record_path.read_text(encoding="utf-8"))
 
+    def test_a_number_with_no_canonical_form_is_refused_with_the_member_named(self) -> None:
+        # The record may be conformant — a core record with an overflowing
+        # number is — but no signature can be computed over bytes that do not
+        # exist, so the command refuses and writes nothing (ADR-0040).
+        write_with_number_token(self.record_path, record_with(), "1e400")
+        before = self.record_path.read_text(encoding="utf-8")
+        status, _output, errors = self.sign()
+        self.assertEqual(2, status)
+        self.assertIn(str(self.record_path), errors)
+        self.assertIn("extensions.probe", errors)
+        self.assertNotIn("Traceback", errors)
+        self.assertEqual(before, self.record_path.read_text(encoding="utf-8"))
+
     def test_the_artifact_option_checks_the_digest_before_signing(self) -> None:
         artifact = self.directory / "note.txt"
         artifact.write_text("hello\n", encoding="utf-8")
@@ -629,6 +709,24 @@ class VerifyCommandTests(unittest.TestCase):
         status, _output, errors = self.verify()
         self.assertEqual(1, status)
         self.assertIn("[ATT-8]", errors)
+
+    def test_a_number_with_no_canonical_form_fails_without_a_traceback(self) -> None:
+        # Before ADR-0040 the serialiser's ValueError escaped as a stack trace:
+        # `validate` called the record conformant and `verify` could not report
+        # a verdict over bytes that do not exist.
+        write_with_number_token(self.record_path, self.signed, "1e400")
+        status, output, errors = self.verify()
+        self.assertEqual(1, status)
+        self.assertIn("[ATT-6]", errors)
+        self.assertIn("extensions.probe", errors)
+        self.assertNotIn("verified over the JCS bytes", output)
+        self.assertNotIn("Traceback", errors)
+
+    def test_verify_attestation_answers_rather_than_raising(self) -> None:
+        record = copy.deepcopy(self.signed)
+        record["extensions"] = {"probe": float("inf")}
+        report = variorum.verify_attestation(record, [])
+        self.assertEqual(["ATT-6"], [issue.rule for issue in report.errors])
 
     def test_another_key_does_not_verify_it(self) -> None:
         status, _output, errors = self.verify(key=[str(self.other_public)])

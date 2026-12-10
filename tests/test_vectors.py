@@ -442,6 +442,43 @@ class CommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(run_cli("conform", "--vectors", directory), 2)
 
+    def test_a_jcs_vector_whose_record_has_no_canonical_form_is_a_suite_error(self) -> None:
+        # A jcs vector pins the bytes ATT-6 signs; a record with no canonical
+        # form has none to compare, so the suite is malformed (CON-21) rather
+        # than failing, and the runner answers instead of ending in a traceback
+        # (ADR-0040).
+        with tempfile.TemporaryDirectory() as directory:
+            record = {
+                "variorum": "0.1",
+                "id": "urn:variorum:sha256:" + "a" * 64,
+                "artifact": {"digest": "sha256:" + "a" * 64, "size": 10, "mediaType": "text/plain"},
+                "scheme": {"name": "semver", "version": "1.0.0"},
+                "created": "2026-12-09T00:00:00Z",
+                "extensions": {"probe": "__number__"},
+            }
+            text = json.dumps(
+                {
+                    "suite": "variorum-vectors/1",
+                    "group": "probe",
+                    "vectors": [
+                        {
+                            "name": "probe/jcs-overflow",
+                            "class": "core",
+                            "kind": "jcs",
+                            "record": record,
+                            "expect": {"jcs": "{}"},
+                        }
+                    ],
+                }
+            ).replace('"__number__"', "1e400")
+            (Path(directory) / "probe.json").write_text(text, encoding="utf-8")
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                status = run_cli("conform", "--vectors", directory)
+            self.assertEqual(2, status)
+            self.assertIn("[CON-21]", errors.getvalue())
+            self.assertIn("no canonical form", errors.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
