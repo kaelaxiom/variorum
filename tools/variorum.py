@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.22.0"
+TOOL_VERSION = "0.22.1"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -2285,17 +2285,25 @@ def _b64url_decode(text: str) -> bytes:
     return base64.b64decode(text + "=" * (-len(text) % 4), altchars=b"-_", validate=True)
 
 
-def _ed25519_member(document: dict[str, Any], name: str) -> bytes:
-    """Read a 32-byte base64url member of an Ed25519 JWK."""
+def _ed25519_member(document: dict[str, Any], name: str, source: Path) -> bytes:
+    """Read a 32-byte base64url member of an Ed25519 JWK, naming the file it came from.
+
+    ``load_jwk`` refuses a file that is not one Ed25519 key with a sentence that
+    names the path (ADR-0034); a member that is missing, not text, not
+    base64url or not thirty-two bytes is the other way a key file is unusable,
+    and its refusals used to name no file at all. ``source`` is the path the
+    document was read from, so the sentence says which ``--key`` failed when a
+    command holds several (ADR-0042).
+    """
     value = document.get(name)
     if not isinstance(value, str):
-        raise ValueError(f"a JWK for Ed25519 needs '{name}' as a base64url string")
+        raise ValueError(f"{source}: a JWK for Ed25519 needs '{name}' as a base64url string")
     try:
         raw = _b64url_decode(value)
     except ValueError as error:
-        raise ValueError(f"'{name}' is not base64url: {error}") from error
+        raise ValueError(f"{source}: '{name}' is not base64url: {error}") from error
     if len(raw) != 32:
-        raise ValueError(f"'{name}' must decode to 32 bytes, not {len(raw)}")
+        raise ValueError(f"{source}: '{name}' must decode to 32 bytes, not {len(raw)}")
     return raw
 
 
@@ -2322,15 +2330,15 @@ def load_jwk(path: Path) -> dict[str, Any]:
 def load_verification_key(path: Path) -> VerificationKey:
     """Load a public key from a JWK file."""
     document = load_jwk(path)
-    return VerificationKey(public=_ed25519_member(document, "x"), keyid=document.get("kid"))
+    return VerificationKey(public=_ed25519_member(document, "x", path), keyid=document.get("kid"))
 
 
 def load_signing_key(path: Path) -> SigningKey:
     """Load a private key from a JWK file, checking that 'd' and 'x' agree."""
     document = load_jwk(path)
-    seed = _ed25519_member(document, "d")
+    seed = _ed25519_member(document, "d", path)
     public = ed25519_public_key(seed)
-    if "x" in document and _ed25519_member(document, "x") != public:
+    if "x" in document and _ed25519_member(document, "x", path) != public:
         raise ValueError(f"{path}: 'x' is not the public key of 'd'")
     return SigningKey(seed=seed, public=public, keyid=document.get("kid"))
 

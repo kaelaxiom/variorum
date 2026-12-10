@@ -1465,3 +1465,37 @@ First commit and push the tree the second run left green and complete ([ADR-0040
 - The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
 - **Measured but not fixed:** the `_ed25519_member` refusals name no file (`a JWK for Ed25519 needs 'x' …`, `'x' must decode to 32 bytes …`), while `load_jwk`'s do; with several `--key` arguments `verify` does not say which key. A path prefix is compatible with the substring assertions in `KeyFileTests`; it is the next candidate, and it is a message change rather than a rule.
 - The limitations of ADR-0041: a write that fails after the open (a full disk) is not covered; the permission shapes skip as `root`; `strerror` may differ by locale; a future writer that bypasses the helpers fails nothing.
+
+# SESSION — 2026-12-10 (a key member the tool cannot read names the file it came from)
+
+## Objective
+
+First commit and push the tree the third run of 2026-12-09 left green and complete ([ADR-0041](../docs/adr/ADR-0041-a-file-that-cannot-be-written-gets-one-sentence-naming-it.md)), after re-verifying it. Then take the candidate that handoff had measured and not touched: `_ed25519_member`'s three refusals named no file ([ADR-0042](../docs/adr/ADR-0042-a-key-member-that-cannot-be-read-names-the-file-it-came-from.md)).
+
+## Done
+
+- **The previous run's tree was re-verified and committed first.** `git status` held exactly the ADR-0041 work; 397 tests green with `jsonschema` 4.26 and with 8 skips without it; `conform` 279/279 PASS, `114/160` / `46` / `0`; the seven examples validated. The tree became `d8db60e` (`fix(tools): a file that cannot be written gets one sentence naming it`), pushed; `main` equals the remote.
+- **The new measurement, at `d8db60e` (0.22.0) through the CLI, over ten shapes.** `verify`: `x` missing, not a string, not base64url, three bytes. `sign`: `d` missing, not a string, not base64url, three bytes, and a valid `d` beside an `x` that is not a string or is three bytes. **Every one printed its sentence with no path** (`a JWK for Ed25519 needs 'x' as a base64url string`, `'x' is not base64url: …`, `'x' must decode to 32 bytes, not 3`), exit `2`, the record unchanged; `verify --key good.jwk --key broken.jwk` printed only the member. The controls — a repeated member name, a file that is not JSON, a file that is UTF-16 — already named the path, all exit `2`, so the family under measure is exactly the six member shapes.
+- **What landed.** `_ed25519_member(document, name, source)` takes the path its three callers already hold and prefixes each refusal; `load_verification_key` passes it for `x`, `load_signing_key` for `d` and for the `x` compared with the derived public key. `load_jwk`'s own sentences and `KeyFileTests`' substring assertions are unchanged; no rule, vector, schema assertion, example or coverage number moves.
+- **The bite proofs, one message at a time, each restored byte for byte (`f684b5d9…`).** 5 failures without the prefix in "needs … as a base64url string", 2 without it in "is not base64url", 5 without it in "must decode to 32 bytes". **The first attempt at the proof was wrong and is recorded:** all three mutations remove the same ten characters, so their files have the same size, and a `.pyc` compiled for the first was reused for the other two when the mtime fell in the same second — the run reported 5/5/5 with all three failure lists naming the first message. Clearing `tools/__pycache__` between mutations produced 5/2/5 and the right messages.
+- **Docs:** ADR-0042 (four options — leave it; catch at the two loaders; move the member checks into `load_jwk`, refused because which member is required depends on the half being read; give the member reader the path, chosen — plus the limitations), CHANGELOG (`Added` ×2, `Changed` ×1, `Fixed` ×1), STATE (the new bullet, the tool and test bullets, 402 tests, ADRs 0001–0042, tool 0.22.1), HANDOFF, this entry and MEMORY.
+
+## Numbers
+
+- Tests 397 → **402** (five new: the public shapes, the private shapes, the valid-`d`/malformed-`x` site, the two-key `verify`, the `sign` command), OK with `jsonschema` 4.26 (no skips) and OK without it (8 schema tests skip, 394 run).
+- `conform --coverage --verbose` 279/279 PASS, `114/160` rules referenced, `46` exempt, `0` uncovered (114 + 46 = 160); profile core 211 (95 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 95 of 279 run and 184 skipped under `core`-and-no-bridge.
+- Tool 0.22.0 → **0.22.1**; rule definitions unchanged at **188**; no vector, schema assertion, example, rule identifier or conformance class changed; `variorum 0.22.1 (spec 0.1)`.
+
+## Decisions
+
+- **The member reader takes the path, not a catcher at each loader.** Catching at `load_verification_key`/`load_signing_key` is the shape ADR-0034 replaced: a third loader would forget, and the sentence would be assembled twice. `_ed25519_member` requires `source`, so a future caller must supply one.
+- **The member checks do not move into `load_jwk`.** A public JWK carries no `d`, so which member is required depends on the half the caller is reading; typing both at load time would refuse a public key for the absence of a private one.
+- **The sentence keeps `load_jwk`'s shape** — `<path>: <sentence>` — so one file is described one way; the em-dash reason form stays the two primitives' (`unreadable_sentence`, `unwritable_sentence`).
+- **`TOOL_VERSION` moves by a patch.** This is a message change on the reference implementation, like ADR-0035's; no rule, vector or schema assertion moves, so the coverage denominator stays `160`.
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
+- **The candidate of the previous session is closed.** Two neighbours remain stated rather than fixed: the sentence names the file and not the key's `kid`, and nothing enforces the prefix on a future message added inside `_ed25519_member`.
+- The limitations of ADR-0041 stand: a write that fails after the open (a full disk) is not covered; the permission shapes skip as `root`; `strerror` may differ by locale; a future writer that bypasses the helpers fails nothing.

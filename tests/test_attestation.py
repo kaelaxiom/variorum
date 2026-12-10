@@ -494,6 +494,124 @@ class KeyFileTests(unittest.TestCase):
             self.assertEqual("cazucito/2026-11", variorum.load_signing_key(path).keyid)
 
 
+class KeyMemberSentenceTests(unittest.TestCase):
+    """A JWK member that is unusable is refused with one sentence naming the file.
+
+    Measured at `d8db60e` (0.22.0) through the CLI: ten shapes across `verify`
+    and `sign` — `x` or `d` missing, not text, not base64url, three bytes, and
+    a valid `d` beside a malformed `x` — each printed a sentence with no path,
+    and `verify` holding a good key and a broken one did not say which had
+    failed. `_ed25519_member` now takes the path every caller already holds
+    and prefixes each refusal with it (ADR-0042).
+    """
+
+    def setUp(self) -> None:
+        self._directory = tempfile.TemporaryDirectory()
+        self.directory = Path(self._directory.name)
+
+    def tearDown(self) -> None:
+        self._directory.cleanup()
+
+    def write(self, name: str, document: dict) -> Path:
+        path = self.directory / name
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return path
+
+    def test_every_public_member_refusal_names_the_file(self) -> None:
+        shapes = {
+            "missing": ({"kty": "OKP", "crv": "Ed25519"}, "'x' as a base64url string"),
+            "not-text": ({"kty": "OKP", "crv": "Ed25519", "x": 42}, "'x' as a base64url string"),
+            "not-base64url": ({"kty": "OKP", "crv": "Ed25519", "x": "***"}, "'x' is not base64url"),
+            "three-bytes": ({"kty": "OKP", "crv": "Ed25519", "x": "AAAA"}, "32 bytes"),
+        }
+        for name, (document, fragment) in shapes.items():
+            with self.subTest(shape=name):
+                path = self.write(f"x-{name}.jwk", document)
+                with self.assertRaises(ValueError) as raised:
+                    variorum.load_verification_key(path)
+                self.assertIn(str(path), str(raised.exception))
+                self.assertIn(fragment, str(raised.exception))
+
+    def test_every_private_member_refusal_names_the_file(self) -> None:
+        shapes = {
+            "missing": ({"kty": "OKP", "crv": "Ed25519"}, "'d' as a base64url string"),
+            "not-text": ({"kty": "OKP", "crv": "Ed25519", "d": []}, "'d' as a base64url string"),
+            "not-base64url": ({"kty": "OKP", "crv": "Ed25519", "d": "***"}, "'d' is not base64url"),
+            "three-bytes": ({"kty": "OKP", "crv": "Ed25519", "d": "AAAA"}, "32 bytes"),
+        }
+        for name, (document, fragment) in shapes.items():
+            with self.subTest(shape=name):
+                path = self.write(f"d-{name}.jwk", document)
+                with self.assertRaises(ValueError) as raised:
+                    variorum.load_signing_key(path)
+                self.assertIn(str(path), str(raised.exception))
+                self.assertIn(fragment, str(raised.exception))
+
+    def test_a_malformed_public_member_beside_a_private_one_names_the_file(self) -> None:
+        # The third call site: `d` decodes, and the check that `x` agrees with
+        # it reads a member that may itself be unusable.
+        seed = bytes.fromhex(RFC8032_VECTORS[0][1])
+        shapes = {"not-text": 42, "three-bytes": "AAAA"}
+        for name, value in shapes.items():
+            with self.subTest(shape=name):
+                document = {
+                    "kty": "OKP",
+                    "crv": "Ed25519",
+                    "d": variorum._b64url_encode(seed),
+                    "x": value,
+                }
+                path = self.write(f"d-valid-x-{name}.jwk", document)
+                with self.assertRaises(ValueError) as raised:
+                    variorum.load_signing_key(path)
+                self.assertIn(str(path), str(raised.exception))
+
+    def signed_record(self) -> Path:
+        signed = record_with(extensions={"variorum:conformance": ["core", "attestation"]})
+        signed["attestation"] = {
+            "algorithm": "ed25519",
+            "signature": variorum._b64url_encode(
+                variorum.ed25519_sign(
+                    bytes.fromhex(RFC8032_VECTORS[0][1]), variorum.canonicalise(signed)
+                )
+            ),
+        }
+        path = self.directory / "signed.variorum.json"
+        path.write_text(json.dumps(signed, indent=2), encoding="utf-8")
+        return path
+
+    def test_verify_names_the_key_that_failed_when_it_holds_several(self) -> None:
+        record = self.signed_record()
+        good = public_of(self.directory, "good.jwk", RFC8032_VECTORS[0][1])
+        broken = self.write("broken.jwk", {"kty": "OKP", "crv": "Ed25519", "x": "AAAA"})
+        status, _output, errors = run(
+            variorum.command_verify,
+            record=str(record),
+            artifact=None,
+            key=[str(good), str(broken)],
+        )
+        self.assertEqual(2, status, errors)
+        self.assertIn(str(broken), errors)
+        self.assertNotIn(str(good), errors)
+        self.assertNotIn("Traceback", errors)
+
+    def test_sign_names_the_file_and_writes_nothing(self) -> None:
+        record = self.directory / "note.variorum.json"
+        record.write_text(json.dumps(record_with(), indent=2), encoding="utf-8")
+        before = record.read_bytes()
+        broken = self.write("broken-d.jwk", {"kty": "OKP", "crv": "Ed25519", "d": "AAAA"})
+        status, _output, errors = run(
+            variorum.command_sign,
+            record=str(record),
+            key=str(broken),
+            artifact=None,
+            keyid=None,
+            output=None,
+        )
+        self.assertEqual(2, status, errors)
+        self.assertIn(str(broken), errors)
+        self.assertEqual(before, record.read_bytes())
+
+
 class SignCommandTests(unittest.TestCase):
     """`sign`: one entry appended, over the bytes the record already has."""
 
