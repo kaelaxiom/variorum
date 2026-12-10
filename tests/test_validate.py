@@ -1636,6 +1636,31 @@ class ShowTests(unittest.TestCase):
                 variorum.command_show(argparse.Namespace(record=str(path)))
         self.assertIn("via openscad 2021.01", output.getvalue())
 
+    def test_attestation_renders_every_shape_the_member_allows(self) -> None:
+        """ATT-1 allows one object or a non-empty array; each entry names its algorithm (ADR-0043)."""
+        cases = {
+            "single": ({"algorithm": "ed25519", "signature": "abc"}, ["ed25519"]),
+            "keyid": (
+                {"algorithm": "ed25519", "signature": "abc", "keyid": "kael-2026"},
+                ["ed25519 (keyid kael-2026)"],
+            ),
+            "array": (
+                [
+                    {"algorithm": "ed25519", "signature": "a", "keyid": "one"},
+                    {"algorithm": "rsa-pss-sha256", "signature": "b"},
+                ],
+                ["ed25519 (keyid one)", "rsa-pss-sha256"],
+            ),
+            "no-algorithm": ({}, ["?"]),
+            "empty-array": ([], ["(empty array)"]),
+            "not-an-object": ("signed by cazucito", ["(not an object or an array)"]),
+            "null": (None, ["(not an object or an array)"]),
+            "entry-not-an-object": (["zz"], ["(not an object)"]),
+        }
+        for label, (value, expected) in cases.items():
+            with self.subTest(shape=label):
+                self.assertEqual(variorum.render_attestation(value), expected)
+
 
 def reader_member_paths(value: object, prefix: tuple[object, ...] = ()) -> list[tuple[object, ...]]:
     """Every path inside a record: members of objects and items of arrays."""
@@ -1795,6 +1820,32 @@ class ReaderRobustnessTests(unittest.TestCase):
         self.assertIn("artifact  (unnamed)  10 bytes  video/mp4", output)
         self.assertNotIn("(not an object)", output)
         self.assertNotIn("unreadable", output)
+
+    def test_show_renders_the_attestation_the_record_carries(self) -> None:
+        """`show` is the summary of a record its own `sign` produced; silence read as unsigned (ADR-0043)."""
+        output, _error = self.read(
+            variorum.command_show,
+            record_with(
+                attestation={
+                    "algorithm": "ed25519",
+                    "signature": "abc",
+                    "keyid": "kael-2026",
+                }
+            ),
+        )
+        self.assertIn("signed    ed25519 (keyid kael-2026)", output)
+
+    def test_show_names_an_attestation_it_cannot_read(self) -> None:
+        for value, marker in (
+            ("signed by cazucito", "signed    (not an object or an array)"),
+            (None, "signed    (not an object or an array)"),
+            ([], "signed    (empty array)"),
+            (["zz"], "signed    (not an object)"),
+            ({}, "signed    ?"),
+        ):
+            with self.subTest(value=value):
+                output, _error = self.read(variorum.command_show, record_with(attestation=value))
+                self.assertIn(marker, output)
 
 
 class ExamplesTests(unittest.TestCase):

@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.22.1"
+TOOL_VERSION = "0.23.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -3218,6 +3218,34 @@ def render_tool_chain(tool: object) -> str:
     return "?"
 
 
+def render_attestation(attestation: object) -> list[str]:
+    """One line per signature an `attestation` member carries, or the shape it cannot read.
+
+    `ATT-1` lets the member be an object or a non-empty array of objects, and
+    each entry names its algorithm and, optionally, a keyid. `show` is a reader,
+    so a shape it cannot read is named rather than raising (ADR-0032); the
+    member itself went unrendered until ADR-0043, which left both a signature
+    and a defect in it invisible in the summary.
+    """
+    if not isinstance(attestation, (dict, list)):
+        return ["(not an object or an array)"]
+    entries = attestation if isinstance(attestation, list) else [attestation]
+    if not entries:
+        return ["(empty array)"]
+    lines: list[str] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            lines.append("(not an object)")
+            continue
+        algorithm = entry.get("algorithm")
+        line = algorithm if isinstance(algorithm, str) and algorithm else "?"
+        keyid = entry.get("keyid")
+        if isinstance(keyid, str) and keyid:
+            line += f" (keyid {keyid})"
+        lines.append(line)
+    return lines
+
+
 def command_show(arguments: argparse.Namespace) -> int:
     """Print what this reader can read of a record, and name what it cannot.
 
@@ -3225,7 +3253,8 @@ def command_show(arguments: argparse.Namespace) -> int:
     timestamp is still worth a summary, so the command does not refuse a record
     it disagrees with. A member of the wrong shape, though, is reported as
     `(not an object)` rather than read through and crashing with an
-    `AttributeError` (ADR-0032).
+    `AttributeError` (ADR-0032), and `attestation` is rendered rather than
+    omitted so a signed record does not read as an unsigned one (ADR-0043).
     """
     path = Path(arguments.record)
     record = load_record(path)
@@ -3276,6 +3305,9 @@ def command_show(arguments: argparse.Namespace) -> int:
         print(f"recipe    {recipe.get('kind')} via {render_tool_chain(recipe.get('tool'))}")
     elif "recipe" in record and not isinstance(record["recipe"], dict):
         print("recipe    (not an object)")
+    if "attestation" in record:
+        for line in render_attestation(record["attestation"]):
+            print(f"signed    {line}")
     return 0
 
 

@@ -1499,3 +1499,37 @@ First commit and push the tree the third run of 2026-12-09 left green and comple
 - The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
 - **The candidate of the previous session is closed.** Two neighbours remain stated rather than fixed: the sentence names the file and not the key's `kid`, and nothing enforces the prefix on a future message added inside `_ed25519_member`.
 - The limitations of ADR-0041 stand: a write that fails after the open (a full disk) is not covered; the permission shapes skip as `root`; `strerror` may differ by locale; a future writer that bypasses the helpers fails nothing.
+
+# SESSION — 2026-12-10 (second run: `show` renders the attestation it never read)
+
+## Objective
+
+First commit and push the tree the previous run left complete ([ADR-0042](../docs/adr/ADR-0042-a-key-member-that-cannot-be-read-names-the-file-it-came-from.md)), after re-verifying it. Then close the silence ADR-0032 had left one level down: `show` never read the `attestation` member at all ([ADR-0043](../docs/adr/ADR-0043-show-renders-the-attestation-it-never-read.md)).
+
+## Done
+
+- **The previous run's tree was re-verified and committed first.** `git status` held exactly the ADR-0042 work; 402 tests green with `jsonschema` 4.26 and with 8 skips without it; `conform` 279/279 PASS, `114/160` / `46` / `0`; the seven examples validated. The tree became `e7d5816` (`fix(tools): a key member that cannot be read names the file it came from`), pushed; `main` equals the remote.
+- **The new measurement, at `e7d5816` (0.22.1) through the CLI.** Records built from `examples/la-enpenso-shot-01/b0d1bfac8fc9.variorum.json` and declaring `attestation`: a record signed by the tool's own `keygen --kid kael-2026` and `sign` printed its seven-line summary with no mention of the signature while `verify` printed `OK — 1 attestation(s) verified …`; `attestation: "signed by cazucito"` printed the identical summary with no marker, exit `0`; an array of two entries printed nothing either. Every other member the reader touches either renders or names its shape, which is the control.
+- **What landed.** `render_attestation` returns one line per signature entry (algorithm, `(keyid …)` when present) and the marker for a shape it cannot read (`?`, `(not an object)`, `(empty array)`, `(not an object or an array)` — `ATT-1`'s words); `command_show` prints each as `signed    <line>` after `recipe`; absent stays silent. The reader sweep now exercises the new lines over every mutation of every vector record.
+- **The bite proofs, each restored byte for byte (`d99181fa34f7…`).** Removing the print block failed 6 assertions; returning `[]` for a non-object shape failed 4. `tools/__pycache__` cleared between mutations.
+- **Docs:** ADR-0043, CHANGELOG (`Added` ×2), STATE (the new bullet, tool 0.23.0, 405 tests, ADRs 0001–0043), HANDOFF, this entry and MEMORY.
+
+## Numbers
+
+- Tests 402 → **405** (three new methods: the eight-shape unit of `render_attestation`, the signed record end to end, the five markers), OK with `jsonschema` 4.26 (no skips) and OK without it (8 schema tests skip, 397 run).
+- `conform --coverage --verbose` 279/279 PASS, `114/160` rules referenced, `46` exempt, `0` uncovered (114 + 46 = 160); profile core 211 (95 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 95 of 279 run and 184 skipped under `core`-and-no-bridge.
+- Tool 0.22.1 → **0.23.0**; rule definitions unchanged at **188**; no vector, schema assertion, example, rule identifier or conformance class changed; `variorum 0.23.0 (spec 0.1)`.
+
+## Decisions
+
+- **A new rendering is a minor bump.** Unlike ADR-0042's message change (a patch), `show` now prints a line it never printed; no rule or format moves, so the spec version and the coverage denominator stay.
+- **One line per signature, not a count and not a dump.** The algorithm and keyid are what a person checking which key signed needs; `cat` already prints the raw member, and `verify` is the command that answers whether a signature holds.
+- **The markers use the specification's own words.** `(not an object or an array)` is `ATT-1`'s phrase; inventing a vocabulary here would become a second, untested definition.
+- **Absent stays silent.** `ATT-1` constrains the member when present; a missing member is what its absent key means, and `validate` reports `CON-6` when a declaration claims the class without the member.
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
+- The limitations of ADR-0043: `show` is not a verifier, `extensions` stays unrendered under `CORE-16`, the signature bytes are not printed, and a rendering cannot have a vector.
+- The limitations of ADR-0042 stand: the path is the caller's, nothing enforces the prefix on a fourth message, and the `kid` is not echoed.
