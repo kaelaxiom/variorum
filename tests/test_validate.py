@@ -1953,6 +1953,207 @@ class UnreadableInputTests(unittest.TestCase):
         self.assertIn("not valid UTF-8", str(issues[0]))
 
 
+class UnwritableOutputTests(unittest.TestCase):
+    """An output the process cannot create or write is a sentence naming it.
+
+    Measured at `aaaa2c8`: thirteen shapes across the three commands that
+    write a file — a parent directory that does not exist, a parent that is a
+    file, a directory that denies the create, a target that is a directory, a
+    record made read-only — of which twelve ended in a traceback, and
+    `keygen --public-out` wrote the private key before the public half failed
+    and left it behind. Every writer now goes through `write_text_file`, and
+    `keygen` creates both halves before either is written (ADR-0041).
+    """
+
+    FIXTURE = ROOT / "spec" / "vectors" / "fixtures" / "hello.txt"
+
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+
+    def path(self, name: str) -> Path:
+        return self.root / name
+
+    def call(self, handler, **arguments: object) -> tuple[int, str]:
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            status = handler(argparse.Namespace(**arguments))
+        return status, stderr.getvalue()
+
+    def deny(self, path: Path, mode: int = 0o555) -> Path:
+        os.chmod(path, mode)
+        self.addCleanup(os.chmod, path, 0o755)
+        return path
+
+    def keygen(self, output: Path, public_out: Path | None = None) -> tuple[int, str]:
+        return self.call(
+            variorum.command_keygen,
+            output=str(output),
+            kid=None,
+            public_out=str(public_out) if public_out is not None else None,
+        )
+
+    def stamp(self, output: Path) -> tuple[int, str]:
+        return self.call(
+            variorum.command_stamp,
+            artifact=str(self.FIXTURE),
+            output=str(output),
+            scheme=None,
+            media_type=None,
+            producer=None,
+            parent=None,
+            relation="derivation",
+            state=None,
+            superseded_by=None,
+        )
+
+    def signing_key(self) -> Path:
+        path = self.path("signing.jwk")
+        status, errors = self.keygen(path)
+        self.assertEqual(0, status, errors)
+        return path
+
+    def record_file(self, name: str = "record.json") -> Path:
+        path = self.path(name)
+        path.write_text(json.dumps(record_with()), encoding="utf-8")
+        return path
+
+    def sign(self, record: Path, key: Path, output: Path | None = None) -> tuple[int, str]:
+        return self.call(
+            variorum.command_sign,
+            record=str(record),
+            key=str(key),
+            artifact=None,
+            keyid=None,
+            output=str(output) if output is not None else None,
+        )
+
+    # The primitive ------------------------------------------------------ #
+
+    def test_write_text_file_names_the_path_it_cannot_write(self) -> None:
+        target = self.path("missing") / "record.json"
+        with self.assertRaises(ValueError) as raised:
+            variorum.write_text_file(target, "{}\n")
+        self.assertIn(str(target), str(raised.exception))
+        self.assertIn("cannot be written", str(raised.exception))
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+                     "permission bits do not deny this process")
+    def test_write_text_file_reports_a_denied_mode_as_one_sentence(self) -> None:
+        directory = self.path("locked")
+        directory.mkdir()
+        self.deny(directory)
+        target = directory / "record.json"
+        with self.assertRaises(ValueError) as raised:
+            variorum.write_text_file(target, "{}\n")
+        self.assertIn(str(target), str(raised.exception))
+        self.assertIn("Permission denied", str(raised.exception))
+
+    # keygen -------------------------------------------------------------- #
+
+    def test_keygen_refuses_a_key_it_cannot_create_with_the_path(self) -> None:
+        (self.root / "plain.txt").write_text("not a directory\n", encoding="utf-8")
+        shapes = {
+            "missing-parent": self.path("a") / "b" / "key.jwk",
+            "parent-is-a-file": self.path("plain.txt") / "key.jwk",
+        }
+        for name, target in shapes.items():
+            with self.subTest(shape=name):
+                status, errors = self.keygen(target)
+                self.assertEqual(2, status, errors)
+                self.assertIn(str(target), errors)
+                self.assertIn("cannot be written", errors)
+                self.assertFalse(target.exists())
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+                     "permission bits do not deny this process")
+    def test_keygen_refuses_a_directory_that_denies_the_create(self) -> None:
+        directory = self.path("locked")
+        directory.mkdir()
+        self.deny(directory)
+        status, errors = self.keygen(directory / "key.jwk")
+        self.assertEqual(2, status, errors)
+        self.assertIn("cannot be written", errors)
+        self.assertIn("Permission denied", errors)
+
+    def test_keygen_creates_both_halves_before_writing_either(self) -> None:
+        # The half-a-job control: before the fix the private key was written
+        # and then the public half ended in a traceback (ADR-0041).
+        private = self.path("key.jwk")
+        public = self.path("missing") / "key.pub.jwk"
+        status, errors = self.keygen(private, public)
+        self.assertEqual(2, status, errors)
+        self.assertIn(str(public), errors)
+        self.assertIn("cannot be written", errors)
+        self.assertIn("nothing was written", errors)
+        self.assertFalse(private.exists(), "a refused keygen must not leave a private key behind")
+        self.assertFalse(public.exists())
+
+    # stamp --------------------------------------------------------------- #
+
+    def test_stamp_refuses_an_output_it_cannot_write_with_the_path(self) -> None:
+        (self.root / "plain.txt").write_text("not a directory\n", encoding="utf-8")
+        (self.root / "target-dir").mkdir()
+        shapes = {
+            "missing-parent": self.path("a") / "b" / "record.json",
+            "parent-is-a-file": self.path("plain.txt") / "record.json",
+            "target-is-a-directory": self.path("target-dir"),
+        }
+        for name, target in shapes.items():
+            with self.subTest(shape=name):
+                status, errors = self.stamp(target)
+                self.assertEqual(2, status, errors)
+                self.assertIn(str(target), errors)
+                self.assertIn("cannot be written", errors)
+                self.assertFalse(target.is_file())
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+                     "permission bits do not deny this process")
+    def test_stamp_refuses_a_directory_that_denies_the_create(self) -> None:
+        directory = self.path("locked")
+        directory.mkdir()
+        self.deny(directory)
+        status, errors = self.stamp(directory / "record.json")
+        self.assertEqual(2, status, errors)
+        self.assertIn("cannot be written", errors)
+        self.assertIn("Permission denied", errors)
+
+    # sign ---------------------------------------------------------------- #
+
+    def test_sign_refuses_an_output_it_cannot_write_with_the_path(self) -> None:
+        key = self.signing_key()
+        record = self.record_file()
+        (self.root / "plain.txt").write_text("not a directory\n", encoding="utf-8")
+        (self.root / "target-dir").mkdir()
+        shapes = {
+            "missing-parent": self.path("a") / "b" / "signed.json",
+            "parent-is-a-file": self.path("plain.txt") / "signed.json",
+            "target-is-a-directory": self.path("target-dir"),
+        }
+        for name, target in shapes.items():
+            with self.subTest(shape=name):
+                status, errors = self.sign(record, key, target)
+                self.assertEqual(2, status, errors)
+                self.assertIn(str(target), errors)
+                self.assertIn("cannot be written", errors)
+                self.assertFalse(target.is_file())
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+                     "permission bits do not deny this process")
+    def test_sign_refuses_to_rewrite_a_record_it_cannot_write(self) -> None:
+        key = self.signing_key()
+        record = self.record_file()
+        before = record.read_bytes()
+        os.chmod(record, 0o444)
+        self.addCleanup(os.chmod, record, 0o644)
+        status, errors = self.sign(record, key)
+        self.assertEqual(2, status, errors)
+        self.assertIn(str(record), errors)
+        self.assertIn("cannot be written", errors)
+        self.assertEqual(before, record.read_bytes())
+
+
 class StampTests(unittest.TestCase):
     """`stamp` writes only what it can state, and never a record it would reject.
 

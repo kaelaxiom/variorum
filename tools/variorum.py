@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.21.0"
+TOOL_VERSION = "0.22.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -341,6 +341,66 @@ def read_text_file(path: Path) -> str:
         raise ValueError(f"{path}: not valid UTF-8 — {error}") from error
     except OSError as error:
         raise ValueError(unreadable_sentence(path, error)) from error
+
+
+def unwritable_sentence(path: Path, error: OSError) -> str:
+    """One sentence for a file the operating system will not create or write (ADR-0041)."""
+    return f"{path}: cannot be written — {error.strerror or error}"
+
+
+def write_text_file(path: Path, text: str) -> None:
+    """Write a UTF-8 text file, refusing in the tool's own voice (ADR-0041).
+
+    ``Path.write_text`` leaks the tracebacks ``read_text_file`` closes on the
+    reading side: a parent directory that does not exist, a parent that is not
+    a directory, a mode that denies the create, a target that is a directory,
+    a record file made read-only. The three commands that write a file go
+    through this function, so the failure is one sentence naming the path.
+    Raises ``ValueError`` on purpose: each caller keeps its own error
+    contract, and the three answer ``2`` — the exit they already use for a
+    refusal that is not a rule violation.
+    """
+    try:
+        path.write_text(text, encoding="utf-8")
+    except OSError as error:
+        raise ValueError(unwritable_sentence(path, error)) from error
+
+
+def create_key_file(path: Path, mode: int) -> int:
+    """Create a key file that must not already exist, or refuse in the tool's voice.
+
+    ``keygen`` needs ``O_EXCL`` and a mode the JWK writer chooses, so it cannot
+    go through ``write_text_file``. ``FileExistsError`` propagates untouched:
+    each call site answers it with the sentence that fits — a private key that
+    will not be overwritten, a public half that leaves nothing behind. Every
+    other ``OSError`` — a missing parent, a parent that is not a directory, a
+    mode that denies the create — becomes ADR-0041's one sentence naming the
+    path.
+    """
+    try:
+        return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    except FileExistsError:
+        raise
+    except OSError as error:
+        raise ValueError(unwritable_sentence(path, error)) from error
+
+
+def discard_key_file(descriptor: int, path: Path) -> None:
+    """Close an empty key file that will not be written and remove it (ADR-0041).
+
+    Used when the private half was created but the public half cannot be:
+    the command then says nothing was written, so the empty file must not
+    remain. Both operations are best-effort — the caller is already refusing.
+    """
+    try:
+        os.close(descriptor)
+    except OSError:
+        pass
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
 
 
 class JsonDocumentError(ValueError):
@@ -3027,7 +3087,15 @@ def command_stamp(arguments: argparse.Namespace) -> int:
         return 1
 
     target = Path(arguments.output) if arguments.output else artifact.parent / "variorum.json"
-    target.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    try:
+        write_text_file(target, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
+    except ValueError as error:
+        # An output the process cannot create is a usage failure, not a rule
+        # violation: the composed record already passed the validator above
+        # and the exit is `2`, the one every other refusal of this kind uses
+        # (ADR-0033, ADR-0041).
+        print(error, file=sys.stderr)
+        return 2
     print(target)
     return 0
 
@@ -3367,7 +3435,14 @@ def command_sign(arguments: argparse.Namespace) -> int:
         record["attestation"] = [existing, entry]
 
     target = Path(arguments.output) if arguments.output else path
-    target.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    try:
+        write_text_file(target, json.dumps(record, indent=2, ensure_ascii=False) + "\n")
+    except ValueError as error:
+        # The record is signed in memory and the file cannot be written: a
+        # usage failure, answered `2` like every other refusal in this
+        # command, and never a traceback out of `Path.write_text` (ADR-0041).
+        print(error, file=sys.stderr)
+        return 2
     print(f"{target}: signed with {ATTESTATION_ALGORITHM}, keyid {entry['keyid']}")
     return 0
 
@@ -3398,21 +3473,36 @@ def command_keygen(arguments: argparse.Namespace) -> int:
     if arguments.kid:
         document["kid"] = arguments.kid
     try:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = create_key_file(path, 0o600)
     except FileExistsError:
         print(f"{path}: already exists; refusing to overwrite a key", file=sys.stderr)
         return 2
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    # Both halves are created before either is written. A public half the
+    # process cannot create must not leave the private key behind — the
+    # half-a-job the existence check above exists to prevent, which an
+    # existence check alone cannot catch when the parent is missing or a
+    # file (ADR-0041).
+    public_descriptor: int | None = None
+    if published is not None:
+        try:
+            public_descriptor = create_key_file(published, 0o644)
+        except FileExistsError:
+            discard_key_file(descriptor, path)
+            print(f"{published}: already exists; nothing was written", file=sys.stderr)
+            return 2
+        except ValueError as error:
+            discard_key_file(descriptor, path)
+            print(f"{error}; nothing was written", file=sys.stderr)
+            return 2
     with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         handle.write(json.dumps(document, indent=2) + "\n")
     print(f"{path}: {ATTESTATION_ALGORITHM} key written (0600); public key {_b64url_encode(public)}")
 
-    if published is not None:
+    if public_descriptor is not None:
         public_document = {key: value for key, value in document.items() if key != "d"}
-        try:
-            public_descriptor = os.open(published, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-        except FileExistsError:
-            print(f"{published}: already exists; the public key was not written", file=sys.stderr)
-            return 2
         with os.fdopen(public_descriptor, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(public_document, indent=2) + "\n")
         print(f"{published}: public key written (no private member)")

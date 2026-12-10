@@ -1428,3 +1428,40 @@ Close the piece the first run of 2026-12-09 left green but undocumented and unco
 - Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
 - The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
 - The limitations of ADR-0040: only the first unwritable number is named; the check covers numbers and not every disagreement between JCS implementations; a big-decimal consumer holds a value no JCS bytes exist for either; `2**53 + 1` is canonical by design.
+
+---
+
+# SESSION — 2026-12-09 (third run: a file that cannot be written gets one sentence)
+
+## Objective
+
+First commit and push the tree the second run left green and complete ([ADR-0040](../docs/adr/ADR-0040-a-number-the-canonical-form-cannot-write-leaves-no-bytes-to-sign.md)), after re-verifying it. Then take one new piece: the write side, which ADR-0034 never measured — the three commands that write a file (`keygen`, `stamp`, `sign`) and what each does when the operating system will not create the output ([ADR-0041](../docs/adr/ADR-0041-a-file-that-cannot-be-written-gets-one-sentence-naming-it.md)).
+
+## Done
+
+- **The previous run's tree was re-verified and committed first.** `git status` held exactly the ADR-0040 work; 388 tests green with `jsonschema` 4.26 and with 8 skips without it; `conform` 279/279 PASS, `114/160` / `46` / `0`; the seven examples validated. The `1e400` shapes were re-measured through the CLI — `validate` exit `1` with `[ATT-6]` naming `extensions.probe:x`, `verify` exit `1` with no `verified` line, the control verifying — and the tree became `aaaa2c8` (`fix(tools): report ATT-6 when a number has no JCS bytes to sign`), pushed; `main` equals the remote.
+- **The new measurement, at `aaaa2c8` through the CLI.** Thirteen write shapes across `keygen`, `stamp` and `sign` — a parent directory that does not exist, a parent that is a file, a directory that denies the create, a target that is a directory, a record made read-only: **twelve ended in a traceback** (`FileNotFoundError`, `NotADirectoryError`, `PermissionError`, `IsADirectoryError`, exit `1`), and the thirteenth (`keygen` at an existing directory) was already refused. The worst shape: `keygen --public-out` under a missing parent **wrote the private key, printed its success line and then tracebacked**, leaving a `0600` JWK on disk and no public half. The command's `published.exists()` pre-check answers "does this path exist", not "can it be created".
+- **What landed.** `unwritable_sentence` mirrors `unreadable_sentence`; `write_text_file` is the one place `stamp` and `sign` write; `create_key_file` is the one place a key half is created (it keeps `FileExistsError` for the two sentences the command already had and maps every other `OSError` to the sentence); `discard_key_file` closes and removes the empty private file when the public half cannot be created; `keygen` creates both halves before writing either and prints its success lines only after both; `stamp` and `sign` print the sentence and return `2` — usage failures, not rule violations.
+- **The bite proofs, one guard at a time, each restored byte for byte (`a553c628…`).** A bare `path.write_text` in `write_text_file`: 10 errors. `os.open` back in the private half: 3 errors. The `discard_key_file` call removed: 1 failure (`test_keygen_creates_both_halves_before_writing_either`, on the private key left behind). `target.write_text` back in `stamp`: 4 errors. In `sign`: 4 errors.
+- **Docs:** ADR-0041 (four options — leave the traceback; pre-flight with `os.access`, rejected because it answers for the process and not the operation; catch at each call site; one writer and one exclusive creator, each raising the sentence while each command keeps its exit — plus the half-key defect and the limitations), CHANGELOG (`Added` ×2, `Changed` ×1, `Fixed` ×1), STATE (the new bullet, the test bullet, 397 tests, ADRs 0001–0041, tool 0.22.0), HANDOFF, this entry and MEMORY.
+
+## Numbers
+
+- Tests 388 → **397** (nine new: two primitive shapes, three `keygen` create shapes, the half-job control, three `stamp` shapes plus the denied directory, three `sign` shapes plus the read-only record — nine methods, several with subtests), OK with `jsonschema` 4.26 (no skips) and OK without it (8 schema tests skip, 389 run).
+- `conform --coverage --verbose` 279/279 PASS, `114/160` rules referenced, `46` exempt, `0` uncovered (114 + 46 = 160); profile core 211 (95 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 95 of 279 run and 184 skipped under `core`-and-no-bridge.
+- Tool 0.21.0 → **0.22.0**; rule definitions unchanged at **188**; no vector, schema assertion, example, rule identifier or conformance class changed; `variorum 0.22.0 (spec 0.1)`.
+
+## Decisions
+
+- **The open is the authority.** `os.access` and `Path.exists` answer with the process's rights and a moment in time; the create is what actually decides, so the sentence must come from the operation that failed. The pre-flight stays only for the question it can answer — an existing public file, which already had its sentence.
+- **A usage failure exits `2`, not `1`.** `stamp` and `sign` exit `1` for a record the rules reject; at the write the record has already passed the validator, so an unwritable path is the same kind of failure as a missing key or a bad flag — `2`.
+- **Both key halves are created before either is written.** This is the only ordering that makes "nothing was written" true when the public half cannot be created; the empty private file is closed and removed, and the success lines move after both writes so the command never announces a key that is not on disk.
+- **The sentence mirrors the reading side.** `<path>: cannot be written — <strerror>` beside `<path>: cannot be read — <strerror>`; one shape for both directions of the disk (ADR-0034, ADR-0041).
+- **No rule identifier.** This binds the reference implementation, not a record; a vector describes a record, and no record carries an output path.
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
+- **Measured but not fixed:** the `_ed25519_member` refusals name no file (`a JWK for Ed25519 needs 'x' …`, `'x' must decode to 32 bytes …`), while `load_jwk`'s do; with several `--key` arguments `verify` does not say which key. A path prefix is compatible with the substring assertions in `KeyFileTests`; it is the next candidate, and it is a message change rather than a rule.
+- The limitations of ADR-0041: a write that fails after the open (a full disk) is not covered; the permission shapes skip as `root`; `strerror` may differ by locale; a future writer that bypasses the helpers fails nothing.
