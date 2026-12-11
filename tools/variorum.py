@@ -49,7 +49,14 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, TypeGuard
 
 SPEC_VERSION = "0.1"
-TOOL_VERSION = "0.23.0"
+# CON-31: the record format versions whose rules this implementation applies.
+# A record names its version in `variorum`; when that version is not listed
+# here, the rules this tool holds are not the rules the record was written
+# against, and applying them could accept what that version rejects and reject
+# what it accepts. The answer is that there is no verdict, not another
+# version's verdict (ADR-0044).
+IMPLEMENTED_FORMATS = (SPEC_VERSION,)
+TOOL_VERSION = "0.24.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -2944,6 +2951,32 @@ def load_record(path: Path) -> dict[str, Any]:
     return document
 
 
+def unsupported_format(record: object) -> str | None:
+    """The format version a record names when this implementation does not read it.
+
+    `CORE-2` decides whether `variorum` is a `<major>.<minor>` string; this
+    answers the different question of whether the rules that string names are
+    the rules this implementation applies. A member that is absent, malformed
+    or not a string is `CORE-2`'s finding and names no version at all, so it
+    is not a refusal here (CON-31, ADR-0044).
+    """
+    if not isinstance(record, dict):
+        return None
+    version = record.get("variorum")
+    if not isinstance(version, str) or not VERSION_PATTERN.match(version):
+        return None
+    return None if version in IMPLEMENTED_FORMATS else version
+
+
+def unsupported_format_sentence(path: Path, version: str) -> str:
+    """One sentence for a record written against a format this tool does not read (CON-31)."""
+    reads = ", ".join(IMPLEMENTED_FORMATS)
+    return (
+        f"{path}: the record is written against format version {version}, "
+        f"and this implementation reads {reads}"
+    )
+
+
 def load_json_object(path: Path) -> dict[str, Any]:
     """Read a JSON object from disk — an SPDX document — with a readable error.
 
@@ -3118,7 +3151,16 @@ def satisfied_classes(record: dict[str, Any]) -> list[str]:
 
 
 def command_validate(arguments: argparse.Namespace) -> int:
-    record = load_record(Path(arguments.record))
+    path = Path(arguments.record)
+    record = load_record(path)
+    version = unsupported_format(record)
+    if version is not None:
+        # The record names rules this implementation does not hold. Applying
+        # its own version's rules would make the verdict about a document the
+        # record did not claim to be, so there is no verdict (CON-31,
+        # ADR-0044) — exit 2, a refusal to judge, not a rule violation.
+        print(unsupported_format_sentence(path, version), file=sys.stderr)
+        return 2
     artifact = Path(arguments.artifact) if arguments.artifact else None
     report = validate_record(record, artifact)
     for issue in report.warnings:
@@ -3141,6 +3183,10 @@ def command_check_spdx(arguments: argparse.Namespace) -> int:
     conformant — that stays its own tools' question (90.10).
     """
     record = load_record(Path(arguments.record))
+    version = unsupported_format(record)
+    if version is not None:
+        print(unsupported_format_sentence(Path(arguments.record), version), file=sys.stderr)
+        return 2
     artifact = Path(arguments.artifact) if arguments.artifact else None
     if artifact is not None and not artifact.is_file():
         raise SystemExit(f"{artifact}: not a file")
@@ -3174,6 +3220,10 @@ def command_check_cyclonedx(arguments: argparse.Namespace) -> int:
     the claim names.
     """
     record = load_record(Path(arguments.record))
+    version = unsupported_format(record)
+    if version is not None:
+        print(unsupported_format_sentence(Path(arguments.record), version), file=sys.stderr)
+        return 2
     artifact = Path(arguments.artifact) if arguments.artifact else None
     if artifact is not None and not artifact.is_file():
         raise SystemExit(f"{artifact}: not a file")
@@ -3253,8 +3303,10 @@ def command_show(arguments: argparse.Namespace) -> int:
     timestamp is still worth a summary, so the command does not refuse a record
     it disagrees with. A member of the wrong shape, though, is reported as
     `(not an object)` rather than read through and crashing with an
-    `AttributeError` (ADR-0032), and `attestation` is rendered rather than
-    omitted so a signed record does not read as an unsigned one (ADR-0043).
+    `AttributeError` (ADR-0032), `attestation` is rendered rather than omitted
+    so a signed record does not read as an unsigned one (ADR-0043), and the
+    first line names the record format version the record claims — the rules
+    that decide every line after it (ADR-0044).
     """
     path = Path(arguments.record)
     record = load_record(path)
@@ -3265,6 +3317,11 @@ def command_show(arguments: argparse.Namespace) -> int:
     state = object_member(record, "state")
     lineage = object_member(record, "lineage")
 
+    # The version comes first because it names the rules every following line
+    # is read under; `show` renders the claim and leaves the verdict to
+    # `validate` (CON-31). Like `id` and `created`, an absent member prints
+    # the value the record holds, which is none (ADR-0044).
+    print(f"format    {record.get('variorum')}")
     print(f"id        {record.get('id')}")
     if artifact is None:
         if "artifact" in record:
@@ -3350,6 +3407,13 @@ def command_verify(arguments: argparse.Namespace) -> int:
     supplied to try.
     """
     record = load_record(Path(arguments.record))
+    version = unsupported_format(record)
+    if version is not None:
+        # A record written against another format is not verified here: the
+        # rules that decide what `attestation` means are that version's, and
+        # this implementation has not read them (CON-31, ADR-0044).
+        print(unsupported_format_sentence(Path(arguments.record), version), file=sys.stderr)
+        return 2
     artifact = Path(arguments.artifact) if arguments.artifact else None
     report = validate_record(record, artifact)
     for issue in report.warnings:
@@ -3428,6 +3492,13 @@ def command_sign(arguments: argparse.Namespace) -> int:
     """
     path = Path(arguments.record)
     record = load_record(path)
+    version = unsupported_format(record)
+    if version is not None:
+        # Signing is vouching: the signature would be over bytes of a record
+        # whose rules this implementation has not read, so nothing is written
+        # (CON-31, ADR-0044).
+        print(unsupported_format_sentence(path, version), file=sys.stderr)
+        return 2
     artifact = Path(arguments.artifact) if arguments.artifact else None
     report = validate_record(record, artifact)
     for issue in report.warnings:

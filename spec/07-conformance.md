@@ -55,6 +55,10 @@ Levels are not a ladder: an implementation may claim `recipe` without claiming `
 
 **CON-13.** A conformance claim MUST name the suite version against which it was established, not only the record format version.
 
+**CON-31.** An implementation MUST NOT report a record as conformant when the record's `variorum` names a record format version the implementation does not implement. For such a record it MUST answer that it cannot judge it, and the answer MUST name the format version or versions the implementation implements.
+
+A version names the rules that decide a record, and an implementation holds the rules of the versions it implements. Applying one version's rules to a record written against another can accept what that other version rejects and reject what it accepts — a verdict about a document the record never claimed to be. `CON-3` says what record conformance means against this document's rules; this rule constrains the claim an implementation makes about a record whose own version it has not read, the same discipline `ATT-13` states for a digest a verifier was never given ([ADR-0044](../docs/adr/ADR-0044-an-implementation-does-not-certify-a-format-it-does-not-read.md)).
+
 ## 7.4 The vector suite
 
 The suite lives in [`spec/vectors/`](vectors/README.md). It is data, not code: any implementation in any language can run it.

@@ -1533,3 +1533,36 @@ First commit and push the tree the previous run left complete ([ADR-0042](../doc
 - The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
 - The limitations of ADR-0043: `show` is not a verifier, `extensions` stays unrendered under `CORE-16`, the signature bytes are not printed, and a rendering cannot have a vector.
 - The limitations of ADR-0042 stand: the path is the caller's, nothing enforces the prefix on a fourth message, and the `kid` is not echoed.
+
+# SESSION — 2026-12-10 (third run: an implementation does not certify a format version it does not read)
+
+## Objective
+
+Close the tree the previous run left complete but uncommitted: `CON-31` and [ADR-0044](../docs/adr/ADR-0044-an-implementation-does-not-certify-a-format-it-does-not-read.md) — every command applied 0.1's rules to a record whatever format version it named, and `validate` certified versions this repository never defined.
+
+## Done
+
+- **The tree was read, re-verified and is being committed as one piece.** `git status` held `spec/07-conformance.md` (`CON-31` in §7.3 with its rationale), `tools/variorum.py` (0.24.0, `IMPLEMENTED_FORMATS`, `unsupported_format`, `unsupported_format_sentence`, the five call sites, `show`'s `format` line), ADR-0044 untracked and `tests/test_format_version.py` untracked. 422 tests green both ways; `conform --coverage --verbose` 279/279 PASS with `114/160` / `46` / `0`; the seven examples validate.
+- **The measurement was re-derived through the CLI from the working tree, not inherited.** Records built from `examples/du-vortoj-mark/df678b70810c.variorum.json`: `validate` on `9.9` prints `<path>: the record is written against format version 9.9, and this implementation reads 0.1`, exit `2`; `0.1` prints `OK — record conforms to Variorum 0.1 (core)`, exit `0` (control); `0.1.0` still draws `[CORE-2]`, exit `1`; `show` prints `format    9.9` first; `sign` prints the sentence, writes no output file and leaves the record's sha256 unchanged; `verify`, `check-spdx` and `check-cyclonedx` each print the sentence and exit `2`; `graph` still renders a record of any version, by design.
+- **The bite proof reproduced exactly.** `unsupported_format` made to answer `None` failed ten assertions in `tests/test_format_version.py`; the tool was restored from a scratch copy and `cmp` reported it byte for byte (`2346241d…`, the hash ADR-0044 records).
+- **Docs:** CHANGELOG (`Added` ×2), STATE (the new bullet, `spec/07`'s `CON-31`, tool 0.24.0, 422 tests, ADRs 0001–0044), HANDOFF, this entry and MEMORY.
+
+## Numbers
+
+- Tests 405 → **422** (seventeen new in `tests/test_format_version.py`), OK with `jsonschema` 4.26 (no skips) and OK without it (8 schema tests skip, 414 run).
+- `conform --coverage --verbose` 279/279 PASS, `114/160` rules referenced, `46` exempt, `0` uncovered (114 + 46 = 160); profile core 211 (95 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 95 of 279 run and 184 skipped under `core`-and-no-bridge.
+- Tool 0.23.0 → **0.24.0**; rule definitions 188 → **189**, exactly `CON-31`, and the coverage denominator does not move because the rule constrains an implementation, not a record (`CON-24`); no vector, schema assertion, example, record shape or conformance class changed; `variorum 0.24.0 (spec 0.1)`.
+
+## Decisions
+
+- **The rule constrains the claim, not the record.** A record naming another version is left unjudged, never declared non-conformant: `CON-3` still defines record conformance. That is why the coverage denominator stays at 160 — the contract counts the rules that constrain a record.
+- **Exit 2, not 1.** A refusal to judge is not a rule violation; it is the code `verify` already uses for "nothing to verify", and `sign` writes nothing under it.
+- **`show` renders the version first and judges nothing.** The version names the rules every following line is read under; a reader renders, `validate` decides (ADR-0032, ADR-0043).
+- **The malformed member stays `CORE-2`'s.** `unsupported_format` answers only a well-formed `<major>.<minor>` outside the implemented set, so `0.1.0` still gets `[CORE-2]` rather than "cannot judge".
+
+## Open
+
+- Owner review of the whole draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
+- The limitations of ADR-0044: `conform` judges the suite that ships with the repository and no runner rule refuses a vector written against another version (the invariant is a test, not `CON-14`); `graph` still reads records of any version; `IMPLEMENTED_FORMATS` is a constant a two-version tool must widen; and the rule leaves a record of another version unjudged, never invalid.
+- The limitations of ADR-0043 and ADR-0042 stand as recorded in the previous entry.

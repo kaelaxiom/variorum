@@ -1,6 +1,28 @@
 # HANDOFF
 
-## Last session — 2026-12-10 (second run: `show` renders the attestation it never read)
+## Last session — 2026-12-10 (third run: an implementation does not certify a format version it does not read)
+
+**Did:** first re-verified the tree the previous run left complete — [ADR-0044](../docs/adr/ADR-0044-an-implementation-does-not-certify-a-format-it-does-not-read.md): `CON-31`, the five commands that judge a record, `show`'s `format` line and seventeen tests — which it had written but left uncommitted when its iterations ran out, and then closed the session: CHANGELOG, STATE, HANDOFF, SESSION, MEMORY and the commit.
+
+- **The tree was read and re-verified before anything was edited.** `git status` held exactly the CON-31 work: `spec/07-conformance.md` (`CON-31` and its rationale in §7.3), `tools/variorum.py` (0.24.0, `IMPLEMENTED_FORMATS`, `unsupported_format`/`unsupported_format_sentence`, the five call sites, `show`'s `format` line), the untracked ADR-0044 and `tests/test_format_version.py`. 422 tests were green with `jsonschema` 4.26 (no skips) and with 8 skips without it; `conform --coverage --verbose` 279/279 PASS with `114/160` / `46` / `0`; the seven examples validated.
+- **The measurement was re-derived through the CLI from the working tree, not inherited.** Over records built from `examples/du-vortoj-mark/df678b70810c.variorum.json`: `validate` on `9.9` prints `<path>: the record is written against format version 9.9, and this implementation reads 0.1`, exit `2`, while `0.1` prints `OK — record conforms to Variorum 0.1 (core)`, exit `0`, and `0.1.0` still draws `[CORE-2]`, exit `1`; `show` prints `format    9.9` first; `sign` prints the sentence, writes no output file and leaves the record's sha256 unchanged; `verify`, `check-spdx` and `check-cyclonedx` each print the sentence and exit `2`; `graph` still renders a record of any version, by design.
+- **The bite proof was re-run and reproduced exactly.** `unsupported_format` made to answer `None` failed ten assertions in `tests/test_format_version.py`; the tool was restored from a scratch copy and `cmp` reported it byte for byte (`2346241d…`, the hash ADR-0044 records).
+- **Docs:** CHANGELOG (`Added` ×2), STATE (the new bullet, `spec/07`'s `CON-31`, tool 0.24.0, 422 tests, ADRs 0001–0044), this entry, SESSION and MEMORY.
+
+**Verified:** 422 unit tests OK with `jsonschema` 4.26 (no skips; throwaway venv in the scratch directory) and OK without it (8 schema tests skip, 414 run); `conform --coverage --verbose` 279/279 PASS, `114/160` rules referenced, `46` exempt, `0` uncovered, profile core 211 (95 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 95 of 279 run and 184 skipped under `core`-and-no-bridge; the seven examples validate (the `software-tools-inventory` record with its known `REC-5` warning); `variorum 0.24.0 (spec 0.1)`.
+
+**Left open:**
+- Owner review of the whole draft and the transfer to `cazucito`. Unchanged, still the only blocker on a public announcement.
+- **Phase 3's case studies and normative questions are complete; the site is what remains**, and it cannot start without a domain. Owner decision.
+- **The renumbering question ADR-0039 raised is still the owner's:** `§1.1`–`§1.3` and `§6.1`–`§6.5` are defined both in `00-overview` and in `01-identity`/`06-attestation`. This session does not touch it.
+- **The four questions for 0.2, recorded in ADR-0025 and not decided here:** whether `ID-6` (`artifact.name`), `SCH-3` (`scheme.version`), `ID-10` (`producer`) and `REC-7` (`tool.name`/`model`) should each state "string"; whether `REC-7`'s `model` should be typed in the schema; and whether a JSON number with a zero fractional part (`1.0`) should be an integer to the schema or a float to the tool.
+- One documented deferral left: `extensions["variorum:semver"].tag` holds one tag per record.
+- `ATT-8`/`ATT-9`/`ATT-13` remain exempt from the suite by design, with `ATT-15` on the ground `signing key` and `CORE-17` on `producer`.
+- **The limitations of ADR-0044, stated rather than fixed.** `conform` judges the suite that ships with the repository, and no runner rule refuses a vector written against another version — the invariant is a test (`ThisRepositoryWritesThisFormatTests`), not `CON-14`; a suite for another version ships with a tool that reads it. `graph` still reads records of any version, because it draws what they say and judges nothing. `IMPLEMENTED_FORMATS` is a constant rather than a declaration, so a tool that reads two versions must widen it — the sentence already joins the versions it names. And the rule's subject is the claim, not the record: a record of another version is left unjudged, never declared invalid.
+- The older limitations stand as recorded: ADR-0043 (a rendering cannot have a vector, `show` is not a verifier, `extensions` stays unrendered under `CORE-16`), ADR-0042, ADR-0041, ADR-0040, ADR-0039, ADR-0038, ADR-0037, ADR-0036, `SCHEMA_ENFORCED`, `ReaderRobustnessTests`, `SchemaMutationTests`, `StampTests` and `UnreadableInputTests`.
+- Domain for the public site, `u-onoma`/`_index` registration: owner decisions, nothing in the repository invents a URL.
+
+## Previous session — 2026-12-10 (second run: `show` renders the attestation it never read)
 
 **Did:** first committed and pushed the previous run's completed tree ([ADR-0042](../docs/adr/ADR-0042-a-key-member-that-cannot-be-read-names-the-file-it-came-from.md), `e7d5816`, `d8db60e..e7d5816`) after re-verifying it, then closed a silence ADR-0032 had left one level down: `show` never read the `attestation` member at all, so a record signed by the tool's own `sign` printed a summary that said nothing about the signature, and a malformed `attestation` printed no marker while every other wrong-shaped member is named ([ADR-0043](../docs/adr/ADR-0043-show-renders-the-attestation-it-never-read.md)).
 
