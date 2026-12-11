@@ -1662,6 +1662,90 @@ class ShowTests(unittest.TestCase):
                 self.assertEqual(variorum.render_attestation(value), expected)
 
 
+class ShowProducerTests(unittest.TestCase):
+    """`show` renders the producer it never read, and names a shape it cannot (ADR-0045).
+
+    `producer` was the last member of §5 the summary did not look at: a record
+    whose `producer` is the string `"cazucito"` — one `validate` refuses with
+    `[ID-10]` — printed the same five lines as a record carrying no producer at
+    all, and the shipped example that carries `{"name": "cazucito", "kind":
+    "human"}` printed no line about who made the artifact.
+    """
+
+    def render_summary(self, record: dict) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "record.variorum.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                variorum.command_show(argparse.Namespace(record=str(path)))
+        return output.getvalue().splitlines()
+
+    def test_a_producer_names_its_actor_kind_and_software(self) -> None:
+        cases = {
+            "name and kind": ({"name": "cazucito", "kind": "human"}, "cazucito (human)"),
+            "name only": ({"name": "cazucito"}, "cazucito"),
+            "software with version": (
+                {
+                    "name": "hermes-agent",
+                    "kind": "software",
+                    "software": {"name": "hermes", "version": "0.25.0"},
+                },
+                "hermes-agent (software) via hermes 0.25.0",
+            ),
+            "software without version": (
+                {"name": "hermes-agent", "kind": "software", "software": {"name": "hermes"}},
+                "hermes-agent (software) via hermes",
+            ),
+        }
+        for label, (value, expected) in cases.items():
+            with self.subTest(shape=label):
+                self.assertEqual(variorum.render_producer(value), expected)
+
+    def test_a_producer_shape_the_reader_cannot_read_is_named(self) -> None:
+        cases = {
+            "string": ("cazucito", "(not an object)"),
+            "array": ([], "(not an object)"),
+            "number": (7, "(not an object)"),
+            "null": (None, "(not an object)"),
+            "boolean": (True, "(not an object)"),
+            "empty object": ({}, "(unnamed)"),
+            "unreadable name": ({"name": 42}, "(unnamed)"),
+            "unreadable kind": ({"name": "a", "kind": 5}, "a (kind unreadable)"),
+            "unknown kind": ({"name": "a", "kind": "robot"}, "a (robot)"),
+            "unreadable software": (
+                {"name": "a", "kind": "software", "software": "x"},
+                "a (software) (software unreadable)",
+            ),
+        }
+        for label, (value, expected) in cases.items():
+            with self.subTest(shape=label):
+                self.assertEqual(variorum.render_producer(value), expected)
+
+    def test_show_prints_the_producer_the_record_carries(self) -> None:
+        record = record_with(producer={"name": "cazucito", "kind": "human"})
+        self.assertIn("producer  cazucito (human)", self.render_summary(record))
+
+    def test_show_names_every_producer_shape(self) -> None:
+        shapes = (
+            "cazucito",
+            [],
+            None,
+            7,
+            True,
+            {},
+            {"name": 42},
+            {"name": "a", "kind": 5},
+            {"name": "a", "kind": "software", "software": "x"},
+            {"name": "a", "kind": "software", "software": {"name": "hermes", "version": "0.25.0"}},
+        )
+        for value in shapes:
+            with self.subTest(value=value):
+                lines = self.render_summary(record_with(producer=value))
+                self.assertIn(f"producer  {variorum.render_producer(value)}", lines)
+                self.assertEqual(1, sum(1 for line in lines if line.startswith("producer  ")))
+
+
 def reader_member_paths(value: object, prefix: tuple[object, ...] = ()) -> list[tuple[object, ...]]:
     """Every path inside a record: members of objects and items of arrays."""
     paths: list[tuple[object, ...]] = []

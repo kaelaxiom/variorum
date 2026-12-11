@@ -1566,3 +1566,37 @@ Close the tree the previous run left complete but uncommitted: `CON-31` and [ADR
 - The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, and neither is touched here.
 - The limitations of ADR-0044: `conform` judges the suite that ships with the repository and no runner rule refuses a vector written against another version (the invariant is a test, not `CON-14`); `graph` still reads records of any version; `IMPLEMENTED_FORMATS` is a constant a two-version tool must widen; and the rule leaves a record of another version unjudged, never invalid.
 - The limitations of ADR-0043 and ADR-0042 stand as recorded in the previous entry.
+
+# SESSION — 2026-12-11 (the summary renders the producer, and the table says what it owes)
+
+## Objective
+
+Close the last member `show` never read — `producer` — and give the member list a mechanism, so the next member the summary forgets fails a test: [ADR-0045](../docs/adr/ADR-0045-show-renders-the-producer-and-the-table-says-what-it-owes.md).
+
+## Done
+
+- **The tree was clean before anything was edited.** `HEAD` equalled `origin/main` at `755d0af` (0.24.0); 422 tests green with `jsonschema` 4.26 and with 8 skips without it; `conform --coverage --verbose` 279/279 PASS with `114/160` / `46` / `0`; the seven examples validated.
+- **The measurement, at `755d0af`, through the CLI.** `examples/du-vortoj-mark/df678b70810c.variorum.json` carries `producer: {"name": "cazucito", "kind": "human"}` and `show` printed five lines with no producer line. Eleven shapes of the member — `"cazucito"`, `[]`, `null`, `7`, `true`, `{}`, `{"name": 42}`, an unknown `kind`, a non-string `kind`, `software: "x"`, and a readable software object — produced a byte-identical summary, each exit `0`; `validate` refused nine with `[ID-10]`/`[ID-11]` and warned `[ID-12]` on the tenth.
+- **What landed.** `render_producer`: `(not an object)`, `(unnamed)`, ` (<kind>)` (any non-empty string — the summary renders the claim), ` (kind unreadable)`, ` via <software>[ <version>]`, ` (software unreadable)`; `command_show` prints `producer  <line>` after `created`, silence when the member is absent.
+- **The mechanism.** `ShowRendersTheMemberTableTests` (two tests in `tests/test_docs.py`) reads §5's table with `member_table_rows` (the parser `RecordStructureTableTests` used, now a module function) and asserts the table's members minus `extensions` are exactly the members it measures, and that every present member changes the summary and produces a line with its label. A row added without a rendering fails here.
+- **Bite proofs, each restored byte for byte (`dffa51db…`), the bytecode cache cleared between mutations.** Removing the print block failed 12 assertions; `""` for a non-object failed 5; the kind marker 1; the software clause 3; dropping `producer` from the test's map failed the table-versus-test equality.
+- **Docs:** ADR-0045, CHANGELOG (`Added` ×2), STATE (the new bullet, tool and test bullets, 428 tests, 0.25.0, ADRs 0001–0045), HANDOFF, this entry and MEMORY.
+
+## Numbers
+
+- Tests 422 → **428** (four in `ShowProducerTests`, two in `ShowRendersTheMemberTableTests`), OK with `jsonschema` 4.26 (no skips) and OK without it (8 schema tests skip, 420 run).
+- `conform --coverage --verbose` 279/279 PASS, `114/160` referenced, `46` exempt, `0` uncovered; profile core 211 (95 + 116), lineage 14, recipe 43, attestation 11, bridges 19/16/34/18/11/18, closing at 95 of 279 run and 184 skipped under `core`-and-no-bridge.
+- Tool 0.24.0 → **0.25.0**; no rule, vector, schema assertion, example or coverage number changed — a rendering constrains no record.
+
+## Decisions
+
+- **A member no code path reads is invisible to both the crash sweep and the present-member rule.** ADR-0032 swept what the readers read; ADR-0043 and this session each found one member outside it, one at a time. The list of what a summary owes is now §5's table, not a session's attention.
+- **The summary renders the claim; `validate` judges it.** A `kind` outside the closed set prints as written (`(robot)`); only a value the reader cannot use at all is marked (`(kind unreadable)`).
+- **`extensions` stays unrendered**, and the test says why in one word: `CORE-16` forbids acting on a member the reader does not recognise.
+
+## Open
+
+- Owner review of the draft, transfer to `cazucito`, site domain, `u-onoma`/`_index` registration — unchanged.
+- The renumbering question of ADR-0039 and the four 0.2 questions of ADR-0025 — unchanged, not touched here.
+- The limitations of ADR-0045: markers are the reader's words; a rendering cannot have a vector; `producer` inside `state.transitions` is not rendered; an unreadable `software.version` is not marked; the software clause prints whatever `kind` says.
+- The limitations of ADR-0044, ADR-0043, ADR-0042 and the older entries stand as recorded.

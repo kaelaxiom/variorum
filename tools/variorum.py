@@ -56,7 +56,7 @@ SPEC_VERSION = "0.1"
 # what it accepts. The answer is that there is no verdict, not another
 # version's verdict (ADR-0044).
 IMPLEMENTED_FORMATS = (SPEC_VERSION,)
-TOOL_VERSION = "0.24.0"
+TOOL_VERSION = "0.25.0"
 
 DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 ID_PATTERN = re.compile(r"^urn:variorum:sha256:[0-9a-f]{64}$")
@@ -3268,6 +3268,37 @@ def render_tool_chain(tool: object) -> str:
     return "?"
 
 
+def render_producer(producer: object) -> str:
+    """One line for the actor a `producer` member names, or the shape it cannot read.
+
+    `ID-10` requires an object with at least a `name`, `ID-11` closes the
+    `kind` vocabulary and `ID-12` recommends the software that made the bytes.
+    `show` renders what it can read and names what it cannot: the member was
+    never read at all until ADR-0045, so a record `validate` refuses with
+    `[ID-10]` printed the same summary as one with no producer.
+    """
+    if not isinstance(producer, dict):
+        return "(not an object)"
+    name = producer.get("name")
+    line = name if isinstance(name, str) and name else "(unnamed)"
+    kind = producer.get("kind")
+    if isinstance(kind, str) and kind:
+        line += f" ({kind})"
+    elif "kind" in producer:
+        line += " (kind unreadable)"
+    software = producer.get("software")
+    if isinstance(software, dict):
+        software_name = software.get("name")
+        if isinstance(software_name, str) and software_name:
+            line += f" via {software_name}"
+            version = software.get("version")
+            if isinstance(version, str) and version:
+                line += f" {version}"
+    elif "software" in producer:
+        line += " (software unreadable)"
+    return line
+
+
 def render_attestation(attestation: object) -> list[str]:
     """One line per signature an `attestation` member carries, or the shape it cannot read.
 
@@ -3304,9 +3335,11 @@ def command_show(arguments: argparse.Namespace) -> int:
     it disagrees with. A member of the wrong shape, though, is reported as
     `(not an object)` rather than read through and crashing with an
     `AttributeError` (ADR-0032), `attestation` is rendered rather than omitted
-    so a signed record does not read as an unsigned one (ADR-0043), and the
-    first line names the record format version the record claims — the rules
-    that decide every line after it (ADR-0044).
+    so a signed record does not read as an unsigned one (ADR-0043), `producer`
+    is rendered for the same reason — the summary said nothing about who
+    produced the bytes (ADR-0045) — and the first line names the record format
+    version the record claims — the rules that decide every line after it
+    (ADR-0044).
     """
     path = Path(arguments.record)
     record = load_record(path)
@@ -3335,6 +3368,8 @@ def command_show(arguments: argparse.Namespace) -> int:
     else:
         print(f"scheme    {scheme.get('name')} {scheme.get('version', '')}".rstrip())
     print(f"created   {record.get('created')}")
+    if "producer" in record:
+        print(f"producer  {render_producer(record['producer'])}")
     if state:
         transitions = array_member(state, "transitions")
         if transitions is None:

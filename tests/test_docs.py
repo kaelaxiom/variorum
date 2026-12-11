@@ -13,9 +13,13 @@ depend on the network — but an empty or anchor-only target is skipped.
 
 from __future__ import annotations
 
+import argparse
+import contextlib
+import io
 import json
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Collection
@@ -544,6 +548,25 @@ MEMBER_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*(yes|no)\s*\|\s*([^|]+?)\s*\|\s
 MEMBER_TARGET = re.compile(r"^(?:\[([^\]]+)\]\(([^)]+)\)\s*)?§(\d+(?:\.\d+)*)$")
 
 
+def member_table_rows(text: str) -> list[tuple[str, str, str, str]]:
+    """The rows of §5's record-structure table: member, required, class, target.
+
+    Raises ``AssertionError`` when the table or its header is gone, so a test
+    that reads it fails naming the document rather than measuring nothing.
+    """
+    lines = text.splitlines()
+    if MEMBER_TABLE_HEADER not in lines:
+        raise AssertionError("spec/00-overview.md no longer holds the record-structure table")
+    rows: list[tuple[str, str, str, str]] = []
+    for line in lines[lines.index(MEMBER_TABLE_HEADER) + 2:]:
+        match = MEMBER_ROW.match(line)
+        if match:
+            rows.append((match.group(1), match.group(2), match.group(3).strip(), match.group(4)))
+        elif rows:
+            break
+    return rows
+
+
 def section_headings(text: str) -> dict[str, int]:
     """The line index of every numbered heading in a document, by its number."""
     headings: dict[str, int] = {}
@@ -680,17 +703,10 @@ class RecordStructureTableTests(unittest.TestCase):
         self.schema = json.loads((ROOT / "schema" / "variorum.schema.json").read_text(encoding="utf-8"))
 
     def rows(self) -> list[tuple[str, str, str, str]]:
-        lines = self.overview.splitlines()
-        if MEMBER_TABLE_HEADER not in lines:
-            self.fail("spec/00-overview.md no longer holds the record-structure table")
-        rows: list[tuple[str, str, str, str]] = []
-        for line in lines[lines.index(MEMBER_TABLE_HEADER) + 2:]:
-            match = MEMBER_ROW.match(line)
-            if match:
-                rows.append((match.group(1), match.group(2), match.group(3).strip(), match.group(4)))
-            elif rows:
-                break
-        return rows
+        try:
+            return member_table_rows(self.overview)
+        except AssertionError as error:
+            self.fail(str(error))
 
     def test_the_table_lists_exactly_the_members_the_schema_declares(self) -> None:
         rows = self.rows()
@@ -725,6 +741,82 @@ class RecordStructureTableTests(unittest.TestCase):
             if f"`{member}`" not in body:
                 failures.append(f"{member}: {document} §{number} never names the member")
         self.assertEqual([], failures, "a row points at a section that does not define its member:\n" + "\n".join(failures))
+
+
+#: The line `variorum show` prints for every member of §5, and a minimal value
+#: the reader can render. `extensions` is absent by design: `CORE-16` tells a
+#: consumer to ignore a claim it does not recognise, so the summary does not
+#: interpret it (ADR-0043). Every other member must move the summary — the
+#: defect ADR-0043 and ADR-0045 each found was a member no code path read.
+SHOW_MEMBER_RENDERS: dict[str, tuple[object, str]] = {
+    "variorum": ("0.1", "format"),
+    "id": ("urn:variorum:sha256:" + "a" * 64, "id"),
+    "artifact": ({"name": "artifact.bin", "size": 10, "digest": "sha256:" + "a" * 64}, "artifact"),
+    "scheme": ({"name": "semver", "version": "1.4.2"}, "scheme"),
+    "created": ("2026-11-22T12:00:00-06:00", "created"),
+    "producer": ({"name": "cazucito", "kind": "human"}, "producer"),
+    "lineage": ({"parents": [{"relation": "revision", "id": "urn:variorum:sha256:" + "b" * 64}]}, "from"),
+    "recipe": ({"kind": "build", "source": {"digest": "sha256:" + "b" * 64}, "tool": {"name": "openscad"}}, "recipe"),
+    "state": ({"current": "candidate"}, "state"),
+    "attestation": ({"algorithm": "ed25519", "signature": "abc"}, "signed"),
+}
+
+
+class ShowRendersTheMemberTableTests(unittest.TestCase):
+    """A summary owes a line to every member the record-structure table names.
+
+    ADR-0032 gave `show` a sentence for a member it cannot read, and both the
+    sweep behind it and the one behind ADR-0043 mutated members the reader
+    already looked at: a member no code path reads cannot crash and cannot be
+    seen by a mutation. `attestation` (ADR-0043) and `producer` (ADR-0045) were
+    each invisible that way, one at a time. This class makes §5's table the
+    list of what the summary owes: every member but `extensions` must move the
+    output when present, and a row added without a rendering fails here rather
+    than shipping as silence.
+    """
+
+    def setUp(self) -> None:
+        self.overview = (ROOT / "spec" / "00-overview.md").read_text(encoding="utf-8")
+
+    def base_record(self) -> dict:
+        return {
+            "variorum": "0.1",
+            "id": "urn:variorum:sha256:" + "a" * 64,
+            "artifact": {"digest": "sha256:" + "a" * 64, "size": 10},
+            "scheme": {"name": "semver", "version": "1.4.2"},
+            "created": "2026-11-22T12:00:00-06:00",
+        }
+
+    def summary(self, record: dict) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "record.variorum.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                variorum.command_show(argparse.Namespace(record=str(path)))
+        return output.getvalue().splitlines()
+
+    def test_the_table_and_this_test_name_the_same_members(self) -> None:
+        members = {row[0] for row in member_table_rows(self.overview)}
+        self.assertEqual(members - {"extensions"}, set(SHOW_MEMBER_RENDERS))
+
+    def test_show_is_not_silent_about_a_member_the_table_names(self) -> None:
+        base = self.base_record()
+        for member, (value, label) in SHOW_MEMBER_RENDERS.items():
+            with self.subTest(member=member):
+                without = dict(base)
+                without.pop(member, None)
+                with_member = dict(base, **{member: value})
+                self.assertNotEqual(
+                    self.summary(without),
+                    self.summary(with_member),
+                    f"{member}: the summary does not change when the member is present",
+                )
+                lines = self.summary(with_member)
+                self.assertTrue(
+                    any(line.startswith(label) for line in lines),
+                    f"{member}: no line starts with {label!r}: {lines}",
+                )
 
 
 if __name__ == "__main__":
